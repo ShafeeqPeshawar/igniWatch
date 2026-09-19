@@ -1,0 +1,132 @@
+@import "tailwindcss";
+
+/*
+ * igniWatch design tokens.
+ *
+ * Semantic colour, radius, shadow, and typography values are defined once
+ * here (light theme on :root, dark theme on .dark) and exposed to Tailwind
+ * via @theme inline, so utilities like bg-background, text-foreground,
+ * bg-accent-solid, and rounded-lg resolve to igniWatch's identity rather
+ * than Tailwind's generic defaults. Toggling the .dark class on <html>
+ * (see components/theme) switches every token at once.
+ */
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+
+  /* Ember on warm paper — igniWatch's core palette */
+  --background: #faf9f7;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --foreground: #1c1b1a;
+  --foreground-muted: #6b6862;
+  --border: #e7e4df;
+
+  /* Vivid ember: icons, large text, decorative accents (3:1 min contrast) */
+  --accent: #e2622b;
+  /* Deep ember: solid buttons and small interactive text (~5:1 with white text) */
+  --accent-solid: #b84e1c;
+  --accent-solid-hover: #9c4118;
+  --ring: #e2622b;
+
+  --shadow-sm-raw: 0 1px 2px rgba(28, 27, 25, 0.06);
+  --shadow-md-raw: 0 4px 12px rgba(28, 27, 25, 0.08);
+  --shadow-lg-raw: 0 16px 40px rgba(28, 27, 25, 0.12);
+}
+
+.dark {
+  color-scheme: dark;
+
+  --background: #131211;
+  --surface: #1c1a17;
+  --surface-raised: #242220;
+  --foreground: #f3f1ec;
+  --foreground-muted: #a8a39a;
+  --border: #322f2a;
+
+  --accent: #f0793d;
+  --accent-solid: #b84e1c;
+  --accent-solid-hover: #cf5c22;
+  --ring: #f0793d;
+
+  --shadow-sm-raw: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md-raw: 0 4px 16px rgba(0, 0, 0, 0.45);
+  --shadow-lg-raw: 0 20px 48px rgba(0, 0, 0, 0.55);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-foreground: var(--foreground);
+  --color-foreground-muted: var(--foreground-muted);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-solid: var(--accent-solid);
+  --color-accent-solid-hover: var(--accent-solid-hover);
+  --color-ring: var(--ring);
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system,
+    sans-serif;
+  /* Monospace figures for ticking numerals — width stays constant as digits
+     change, which prevents layout shift once real timers exist (see
+     docs/PERFORMANCE.md). Not used for body text. */
+  --font-display: var(--font-geist-mono), ui-monospace, "SFMono-Regular",
+    Menlo, monospace;
+
+  /* Calm, moderate rounding — replaces Tailwind's default radius scale */
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1.25rem;
+  --radius-xl: 1.75rem;
+
+  --shadow-sm: var(--shadow-sm-raw);
+  --shadow-md: var(--shadow-md-raw);
+  --shadow-lg: var(--shadow-lg-raw);
+
+  /* Large numeral display sizes, for future stopwatch/timer/clock faces */
+  --text-display-sm: 3rem;
+  --text-display-sm--line-height: 1;
+  --text-display-md: 5rem;
+  --text-display-md--line-height: 1;
+  --text-display-lg: 8rem;
+  --text-display-lg--line-height: 1;
+  --text-display-xl: 11rem;
+  --text-display-xl--line-height: 1;
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+
+  /* Some browsers (notably Safari) have historically matched :focus-visible
+     on a clicked <a> more readily than on a clicked <button>, which can
+     make a link's focus ring look "stuck" after a mouse click rather than
+     appearing only for keyboard/programmatic focus. This only ever narrows
+     when the outline shows — genuine keyboard focus still matches
+     :focus-visible on its own and is unaffected. */
+  :focus:not(:focus-visible) {
+    outline: none;
+  }
+}
+
+/* Motion is purposeful, never decorative for its own sake, and every
+   transition/animation is neutralised when the user asks for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

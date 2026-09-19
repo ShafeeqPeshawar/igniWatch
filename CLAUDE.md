@@ -1,0 +1,91 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project
+
+igniWatch is a commercial-quality web platform for stopwatches, timers, clocks, and focus tools. It has two first-class, non-negotiable requirements: strong organic SEO (individual tools live at crawlable, indexable URLs such as `/stopwatch` and `/world-clock`) and a premium, distinctive, highly usable UI/UX from the first phase onward.
+
+Full product vision: [docs/PRODUCT.md](docs/PRODUCT.md)
+
+## Status
+
+Phase 1 ("Foundation & Design System") and Phase 2 ("Stopwatch") are complete: the Next.js application, the igniWatch design token system, the shell, and a production-quality `/stopwatch` tool exist. No other tool features (timers, world clock, etc.) are implemented yet — that begins in Phase 3. See [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Tech stack
+
+- Next.js 16 (App Router, Turbopack), React 19, TypeScript (strict)
+- Tailwind CSS v4 — implementation tool only; the visual identity lives in the custom design tokens in `src/app/globals.css`, not Tailwind's defaults
+- lucide-react for general-purpose UI icons
+- npm (no workspaces/monorepo)
+- Static generation per route by default; ISR reserved for future dynamic content
+- Single-application architecture — see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for when a monorepo split would be justified
+- Theme (light/dark) is hand-rolled (React context + a small no-flash inline script) — no `next-themes` dependency; see `src/components/theme`
+
+## Commands
+
+- `npm run dev` — start the dev server
+- `npm run build` — production build
+- `npm run start` — run a production build
+- `npm run lint` — ESLint
+- `npm run typecheck` — TypeScript, no emit
+- `npm test` — Vitest, runs `src/**/*.test.ts` once (no watch mode)
+
+Tests cover framework-independent domain logic only (`lib/timing`) — no component/e2e tests yet; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for what would justify adding them.
+
+## Folder structure
+
+```
+src/
+  app/            # routes, layout.tsx, globals.css (design tokens), robots.ts, sitemap.ts
+  components/
+    ui/           # foundational primitives: Button, Container, Card
+    theme/        # theme provider, toggle, no-flash script
+    layout/       # SiteHeader, SiteFooter, MobileNav
+    home/         # Phase 1 shell-only sections: Hero, FeaturePreview, ClockPreview
+    stopwatch/    # /stopwatch UI: display, controls, lap list, shortcuts hint, SEO content
+  hooks/          # use-stopwatch, use-stopwatch-shortcuts, use-focus-view
+  lib/
+    site-config.ts
+    timing/       # framework-independent, unit-tested domain logic (e.g. stopwatch.ts, format.ts)
+```
+
+## Where things live
+
+- Product vision & feature scope: [docs/PRODUCT.md](docs/PRODUCT.md)
+- Architecture, folder structure, dependency policy: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- Feature status by phase: [docs/FEATURES.md](docs/FEATURES.md)
+- Design system & UI/UX standards: [docs/UI-UX.md](docs/UI-UX.md)
+- SEO strategy: [docs/SEO.md](docs/SEO.md)
+- Performance standards: [docs/PERFORMANCE.md](docs/PERFORMANCE.md)
+- Accessibility standards: [docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md)
+- Security & privacy posture: [docs/SECURITY.md](docs/SECURITY.md)
+- Monetization direction (not implemented yet): [docs/MONETIZATION.md](docs/MONETIZATION.md)
+- Phased roadmap: [docs/ROADMAP.md](docs/ROADMAP.md)
+
+## Engineering rules
+
+- Inspect existing code and read the relevant docs/ file before implementing anything.
+- Do not modify unrelated functionality.
+- Do not implement future phases unless explicitly requested.
+- Only add a dependency when the current phase genuinely requires it — never "because it might be useful later."
+- Prefer simple, maintainable solutions; avoid unnecessary abstraction and premature structure (e.g. no monorepo split, no global state library, until real complexity demonstrates the need).
+- Keep domain/timing logic (`lib/timing`, `lib/timezone`, etc.) separate from presentation components.
+- The Phase 1 shell/homepage is a technical foundation, not igniWatch's visual-quality bar — read [docs/UI-UX.md](docs/UI-UX.md) ("Timepieces are hero product elements" and "Commercial quality bar") before designing any tool screen (Stopwatch, Timer, Clock, ...).
+- Never hide errors by disabling TypeScript, linting, or tests — investigate root causes.
+- Run lint, typecheck, tests, and build after each implementation phase, once that tooling exists.
+- Do not introduce a backend, database, authentication, payments, or advertising until a real requirement justifies it.
+- Ask before destructive or hard-to-reverse operations, and before installing new dependencies.
+- Do not claim something works without verifying it.
+
+The block below is generated and re-added automatically by `next dev`/`next build` (see `node_modules/next/dist/server/lib/generate-agent-files.js`) — don't hand-edit it; removing it just recreates itself.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+# This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

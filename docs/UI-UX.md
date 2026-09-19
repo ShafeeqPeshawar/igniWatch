@@ -1,0 +1,93 @@
+# UI / UX
+
+UI/UX is a first-class product requirement, established starting in Phase 1 — not deferred until later phases. Phase 1 must produce a coherent visual identity and design token system before any tool widget is built. Advanced watch faces and extensive visual customisation remain later phases (see [FEATURES.md](FEATURES.md), Phase 6), but the foundational system below does not.
+
+## Design philosophy
+
+igniWatch must read as premium, distinctive, modern, and highly professional. It must not look like a student project, a generic Bootstrap site, an admin dashboard, a collection of unrelated widgets, or a generic AI-generated application.
+
+The clock/timer is normally the visual focus of a tool page. Common actions — Start, Pause, Resume, Reset — must be immediately understandable without explanation. Advanced functionality is revealed through progressive disclosure rather than crowding the primary interface. Professional does not mean complicated.
+
+igniWatch's visual identity should read as an expression of **precision, time, watches/clocks, focus, calmness, professionalism, and premium craftsmanship**. Every major screen should be judged against those associations, not only against whether it correctly uses the token system — a screen can be technically correct and still drift toward a generic SaaS-website look if that judgment is skipped. Guard against that drift deliberately as more of the product gets built, rather than assuming consistent token usage alone will prevent it.
+
+## Foundational system vs. finished visual quality
+
+The token system, primitives, and shell described below (built in Phase 1) are a **technical/design-system foundation, not the final visual-quality target for igniWatch.** They establish the vocabulary — colour, type, spacing, elevation, motion — that later screens are built from. They are not, by themselves, evidence that a later screen is finished. The actual tool experiences (Stopwatch, Timer, Clock, and the rest) are expected to go considerably further, per "Timepieces are hero product elements" below.
+
+## Foundational system (implemented in Phase 1)
+
+All tokens live in `src/app/globals.css`, defined once per theme (`:root` for light, `.dark` for dark) and exposed to Tailwind through `@theme inline`, so utility classes resolve to igniWatch's identity rather than Tailwind's defaults.
+
+- **Typography** — Geist (sans) for UI text, self-hosted via `next/font/google`. Geist Mono is reserved as the `font-display` token for future ticking numerals specifically because a monospace face keeps digit width constant as numbers change, preventing layout shift once real timers exist — not used for body text.
+- **Colour system** — "ember on warm neutral": a warm off-white/near-black neutral pair (`background`, `surface`, `surface-raised`, `foreground`, `foreground-muted`, `border`) plus one brand accent expressed as two tokens — `accent` (vivid, for icons/large text/decorative use, ≥3:1) and `accent-solid` (deeper, for button backgrounds and small interactive text, ≥4.5:1 with white text) — because a single accent value can't satisfy both use cases at once. Full values and both themes are in `src/app/globals.css`.
+- **Spacing system** — Tailwind's default 4px-based scale, applied consistently rather than reinvented; the discipline is in using it uniformly, not in a custom scale.
+- **Design tokens** — colour, radius, shadow, and display font sizes are defined once in `src/app/globals.css` and consumed through Tailwind utilities (`bg-background`, `text-foreground`, `bg-accent-solid`, `rounded-lg`, `shadow-md`, `text-display-lg`, ...), never as raw hex/px values in components.
+- **Surfaces** — `background` (page), `surface` (cards), `surface-raised` (elevated/overlay), each paired with a matching shadow token; dark theme leans on surface tone steps for elevation rather than heavier shadows.
+- **Buttons & controls** — one `Button` primitive (`src/components/ui/button.tsx`) with primary/secondary/ghost variants, reused everywhere rather than styled ad hoc per screen.
+- **Icon strategy** — lucide-react throughout, no emoji as interface icons. Custom igniWatch iconography/graphics can be introduced later for stronger product identity without changing this strategy for general UI icons.
+- **Responsive design principles** — mobile-first layout; the header collapses to a hamburger-triggered panel below `md`, the hero/feature grid reflow rather than shrink, and all interactive targets are sized for touch.
+- **Light/dark themes** — toggled via a `.dark` class on `<html>`, persisted to `localStorage`, with a small blocking inline script (`ThemeScript`) that applies the stored/system preference before hydration to avoid a flash of the wrong theme. Every token above is defined for both.
+- **Motion principles** — Tailwind's default duration/easing scale (roughly 150ms for micro-interactions like hover/focus states), applied consistently; nothing decorative.
+- **Reduced-motion behaviour** — a global `prefers-reduced-motion: reduce` rule in `globals.css` collapses all transition/animation durations to near-zero, so this is enforced platform-wide rather than per component.
+- **Accessibility standards** — see [ACCESSIBILITY.md](ACCESSIBILITY.md); the Phase 1 shell was built against that baseline (semantic landmarks, visible focus ring token, disabled-state nav items correctly marked `aria-disabled`, decorative SVG marked `aria-hidden`).
+
+## Deferred to later phases
+
+- Multiple stopwatch/clock watch faces (digital variants, analog faces) — Phase 6.
+- Extensive theme/accent customisation beyond the core light/dark system — Phase 6.
+- Movable, resizable, and lockable widget chrome — Phase 6.
+
+These build on top of the Phase 1 token system; they do not require redesigning it.
+
+## Timepieces are hero product elements
+
+Clock, stopwatch, and timer displays are not incidental UI — they are the product. When building one, it must receive exceptional visual attention: excellent typography, precise spacing, strong hierarchy, beautifully designed controls, refined progress indicators, polished analog faces, high-quality digital displays, purposeful (not decorative) use of the accent colour, subtle depth, tasteful animation/micro-interactions, and an excellent appearance in both light and dark themes. This is expected to look considerably more crafted than the Phase 1 homepage preview.
+
+Visual polish must never come at the cost of usability. A control that looks more refined but is harder to operate, read, or hit accurately (touch target, contrast, keyboard access) is a regression, not an improvement — see [ACCESSIBILITY.md](ACCESSIBILITY.md).
+
+### Reference implementation: the Stopwatch (Phase 2, refined)
+
+`/stopwatch` (`src/components/stopwatch/`) is the first screen built to this bar and sets the reusable pattern for every future timepiece (countdown timer, clocks):
+
+- **Hero digit display** (`StopwatchDisplay`) — large tabular-numeral digits in `font-display`/`text-display-*`, with a thin chronograph-style sweep ring traced behind them showing the current position within the minute (0-60s), as a nod to a mechanical stopwatch's sub-dial. It's driven by the same real elapsed-time value as the digits, not an independent decorative loop, so it stays meaningful (and isn't disabled) under `prefers-reduced-motion`, unlike a purely cosmetic animation would be.
+  - **Ring/digit composition** (refined): the ring box is sized as `aspect-square` + `width: fit-content`, wrapping the digits with padding rather than being a fixed pixel box guessed per breakpoint. Because a square derives *both* dimensions from the text's width, and the digits are much wider than they are tall, this gives generous vertical headroom around the text by construction — the ring can't drift into overlapping the digits again as text/font/locale details change, without needing hand-tuned per-breakpoint sizes. `width: fit-content` also inherently clamps to the available container width, so it can never overflow its parent even at the largest text-size/padding combination. The earlier version picked ring and text sizes independently per breakpoint, which is what produced the reported overlap on mobile — this was a real bug in the geometry, not a matter of taste, and is why it's described as "fixed" rather than "restyled."
+  - Default (embedded) size tops out at `text-display-md`; the larger `text-display-lg`/`text-display-xl` tiers are reserved for focus view, whose container isn't width-constrained the way the embedded page is — using them in the embedded layout was part of what caused the container to fight the ring's natural size.
+- **Primary/secondary control hierarchy** — one large pill button carries the primary action (Start → Pause → Resume, swapping icon and label with state); Lap and Reset are smaller, `disabled` (not hidden) whenever invalid. All three now sit inside one bordered capsule (`bg-surface`, `border-border`) rather than as three independently-spaced buttons, so they read as a single instrument cluster. All three share the same `active:scale-95` press feedback.
+- **Discoverable-not-cluttering shortcuts** — a native `<details>/<summary>` disclosure ("Keyboard shortcuts"), collapsed by default, fully accessible with zero JavaScript.
+- **Focus view** — a dedicated distraction-free mode (`useFocusView`), not the full future Focus Mode feature: real Fullscreen API where available, falling back to an in-page fixed overlay where it isn't (notably iOS Safari). Both the digit display and the control capsule get a larger `size="focus"` variant, so the composition reads as "a large, commanding timepiece" rather than "a small stopwatch floating in empty space." See [ACCESSIBILITY.md](ACCESSIBILITY.md) for the keyboard-focus behavior of this mode.
+- **Visible label vs. SEO phrasing** — the on-page instrument label is the plain product name ("Stopwatch"), not a keyword phrase; "online stopwatch" / "digital stopwatch" live in `<title>`/meta description and natural body copy instead. Visible UI copy and SEO-target phrasing are deliberately different jobs — don't conflate them on future tool pages either.
+- **Tool-first mobile layout** — the page puts the working tool first; SEO/explanatory content follows underneath in a separate, deliberately short section, never above the tool (see "Mobile-first tool pages" and "Restrained SEO content" below).
+
+## Commercial quality bar
+
+Before considering a major tool screen finished, ask: **"Would this visual experience feel credible beside a professionally designed commercial time/productivity application?"** Meeting the functional requirements alone does not satisfy this bar — it's a separate check, applied deliberately, not an automatic byproduct of correct token usage.
+
+## Mobile-first tool pages
+
+On tool pages (`/stopwatch`, `/countdown-timer`, and similar), mobile users must reach the actual functional tool immediately — not after a marketing section or lengthy intro. SEO-oriented explanatory content can follow the tool further down the page where appropriate (see [SEO.md](SEO.md)), but never precede it on small screens.
+
+`/stopwatch` follows this exactly: `StopwatchApp` (the tool) renders first in `page.tsx`, `StopwatchSeoContent` renders after it. There is no hero/marketing section on tool pages at all — that pattern is specific to the homepage.
+
+### Restrained supporting content
+
+The supporting content below a tool is not a place to demonstrate SEO effort through volume. More visible text does not mean better SEO, and a long article-like block underneath the tool makes the page feel like it transitions from "premium instrument" to "content marketing page" partway down — a jarring shift in register. `StopwatchSeoContent` (refined) is a short intro paragraph plus two brief `<dt>/<dd>` pairs and a one-line "Useful for" list — not the five full `h2` sections the first version had. If a future tool page's supporting content is starting to look like a blog post, that's a sign to cut it, not to add a "read more."
+
+## Avoid generic UI drift
+
+Don't default to a card as the container for every section — use cards only where they provide genuine grouping or interactive affordance. A page where every section is a bordered card in a grid reads as a generic SaaS dashboard, which is explicitly what igniWatch must not look like.
+
+## Whitespace with intent
+
+Generous whitespace supports the calm, premium feel and should be used deliberately. It becomes a defect rather than restraint when it makes clearly related content feel disconnected — whitespace should group and clarify, not just separate.
+
+## Brand identity
+
+The current header wordmark (styled text reading "igniWatch") is an acceptable temporary foundation, not the finished brand identity. A dedicated logo/wordmark is planned for later, once the core tool experiences (Stopwatch, Timer, Clock) establish the visual language a mark should express.
+
+## Homepage status
+
+The Phase 1 homepage (hero, decorative watch-face preview, feature-category cards) is a **temporary foundation built to validate the design-token system**, not the final marketing site. It is expected to receive a dedicated brand/marketing redesign after the core tools are built and have established igniWatch's final visual language — redesigning the homepage before that would mean designing it against a visual language that doesn't exist yet.
+
+## Working principle
+
+Before implementing any major screen, confirm it is expressible using the existing design tokens and component primitives. A one-off style on a single page is a signal the token system is missing something — fix the system, not the page.

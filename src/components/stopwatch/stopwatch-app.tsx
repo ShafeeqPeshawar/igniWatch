@@ -1,0 +1,106 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { Maximize2, Minimize2 } from "lucide-react";
+import { useStopwatch } from "@/hooks/use-stopwatch";
+import { useStopwatchShortcuts } from "@/hooks/use-stopwatch-shortcuts";
+import { useFocusView } from "@/hooks/use-focus-view";
+import { formatDurationForAnnouncement } from "@/lib/timing/format";
+import { StopwatchDisplay } from "./stopwatch-display";
+import { StopwatchControls } from "./stopwatch-controls";
+import { LapList } from "./lap-list";
+import { ShortcutsHint } from "./shortcuts-hint";
+
+export function StopwatchApp() {
+  const stopwatch = useStopwatch();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const focusView = useFocusView(containerRef);
+
+  useStopwatchShortcuts(stopwatch);
+
+  const announcement = useStopwatchAnnouncement(stopwatch.status, stopwatch.laps, stopwatch.elapsedMs);
+
+  return (
+    <section
+      ref={containerRef}
+      aria-label="Stopwatch"
+      tabIndex={-1}
+      className={
+        focusView.isFocusView
+          ? "fixed inset-0 z-50 flex flex-col items-center justify-center overflow-y-auto bg-background px-6 py-8 outline-none"
+          : "relative mx-auto flex w-full max-w-xl flex-col items-center px-6 py-12 sm:py-16"
+      }
+    >
+      <button
+        type="button"
+        onClick={focusView.toggle}
+        aria-label={focusView.isFocusView ? "Exit focus view" : "Enter focus view"}
+        className="absolute right-4 top-4 inline-flex h-10 w-10 items-center justify-center rounded-md border border-border text-foreground-muted transition-colors duration-150 hover:border-accent/40 hover:text-foreground"
+      >
+        {focusView.isFocusView ? (
+          <Minimize2 className="h-[18px] w-[18px]" aria-hidden="true" />
+        ) : (
+          <Maximize2 className="h-[18px] w-[18px]" aria-hidden="true" />
+        )}
+      </button>
+
+      <h1 className="text-sm font-medium uppercase tracking-wide text-accent">
+        Stopwatch
+      </h1>
+
+      <StopwatchDisplay elapsedMs={stopwatch.elapsedMs} size={focusView.isFocusView ? "focus" : "default"} />
+
+      <StopwatchControls
+        status={stopwatch.status}
+        size={focusView.isFocusView ? "focus" : "default"}
+        onStart={stopwatch.start}
+        onPause={stopwatch.pause}
+        onResume={stopwatch.resume}
+        onLap={stopwatch.lap}
+        onReset={stopwatch.reset}
+      />
+
+      {!focusView.isFocusView && <ShortcutsHint />}
+      {!focusView.isFocusView && <LapList laps={stopwatch.laps} />}
+
+      {/* Announces discrete state changes only (start/pause/resume/reset/lap) —
+          never the continuously ticking display, which would otherwise be
+          read aloud dozens of times a second. */}
+      <p className="sr-only" role="status" aria-live="polite">
+        {announcement}
+      </p>
+    </section>
+  );
+}
+
+// Adjusts state during render when status/laps change since the last render
+// (comparing against useState-tracked previous values), rather than in a
+// useEffect — the pattern React's own docs recommend for "state derived from
+// a prop change", since it avoids committing an extra, momentarily-stale
+// render before an effect would otherwise correct it.
+function useStopwatchAnnouncement(
+  status: "idle" | "running" | "paused",
+  laps: { lapNumber: number; cumulativeMs: number }[],
+  elapsedMs: number,
+) {
+  const [announcement, setAnnouncement] = useState("");
+  const [previousStatus, setPreviousStatus] = useState(status);
+  const [previousLapCount, setPreviousLapCount] = useState(laps.length);
+
+  if (status !== previousStatus) {
+    setPreviousStatus(status);
+    if (status === "running") setAnnouncement("Running");
+    else if (status === "paused") setAnnouncement(`Paused at ${formatDurationForAnnouncement(elapsedMs)}`);
+    else setAnnouncement("Reset");
+  }
+
+  if (laps.length !== previousLapCount) {
+    setPreviousLapCount(laps.length);
+    const latestLap = laps[0];
+    if (latestLap) {
+      setAnnouncement(`Lap ${latestLap.lapNumber}, ${formatDurationForAnnouncement(latestLap.cumulativeMs)}`);
+    }
+  }
+
+  return announcement;
+}
