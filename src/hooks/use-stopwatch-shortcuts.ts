@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import type { StopwatchStatus } from "@/lib/timing/stopwatch";
+import { isTypingTarget } from "@/lib/dom/is-typing-target";
 
 type StopwatchShortcutActions = {
   status: StopwatchStatus;
@@ -11,12 +12,6 @@ type StopwatchShortcutActions = {
   lap: () => void;
   reset: () => void;
 };
-
-function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
-}
 
 // Space start/pause/resume, L records a lap, R resets — all disabled while
 // the user is typing anywhere else on the page, and while a modifier key is

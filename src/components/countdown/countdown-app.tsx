@@ -11,7 +11,7 @@ import { CountdownDisplay } from "./countdown-display";
 import { CountdownControls } from "./countdown-controls";
 import { DurationPresets } from "./duration-presets";
 import { DurationEditor } from "./duration-editor";
-import { SoundMenu } from "./sound-menu";
+import { SoundMenu } from "@/components/audio/sound-menu";
 
 const DEFAULT_DURATION_MS = 5 * 60_000;
 

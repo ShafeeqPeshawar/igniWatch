@@ -1,0 +1,273 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { CheckCircle2, Maximize2, Minimize2 } from "lucide-react";
+import { usePomodoro } from "@/hooks/use-pomodoro";
+import { usePomodoroShortcuts } from "@/hooks/use-pomodoro-shortcuts";
+import { useFocusView } from "@/hooks/use-focus-view";
+import { useCompletionSound } from "@/hooks/use-completion-sound";
+import { formatDurationForAnnouncement } from "@/lib/timing/format";
+import type { PomodoroPhase, PomodoroStatus } from "@/lib/timing/pomodoro";
+import { PomodoroDisplay } from "./pomodoro-display";
+import { PomodoroControls } from "./pomodoro-controls";
+import { SessionPresets } from "./session-presets";
+import { SessionPlanEditor } from "./session-plan-editor";
+import { SessionProgress } from "./session-progress";
+import { SoundMenu } from "@/components/audio/sound-menu";
+
+export function PomodoroApp() {
+  const pomodoro = usePomodoro();
+  const sound = useCompletionSound();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const focusView = useFocusView(containerRef);
+
+  usePomodoroShortcuts(pomodoro);
+
+  const announcement = usePomodoroAnnouncement(
+    pomodoro.status,
+    pomodoro.phase,
+    pomodoro.focusPeriodsElapsed,
+    pomodoro.remainingMs,
+  );
+
+  const [alarmStopped, setAlarmStopped] = useState(false);
+  const [previousStatusForAlarm, setPreviousStatusForAlarm] = useState(pomodoro.status);
+  if (pomodoro.status !== previousStatusForAlarm) {
+    setPreviousStatusForAlarm(pomodoro.status);
+    if (pomodoro.status === "completed") {
+      setAlarmStopped(false);
+    }
+  }
+
+  // Ordinary phase transitions (entering "awaiting-start") always ring
+  // once, ignoring the user's stored ring-duration preference — see
+  // docs/ARCHITECTURE.md. Only the final overall completion uses that
+  // preference in full, which is why "Stop sound" exists below (a
+  // repeating alarm needs a way to be silenced). The cleanup here stops it
+  // the moment status leaves "completed" (Restart, New session) or the
+  // component unmounts — one mechanism for both, same as CountdownApp's.
+  useEffect(() => {
+    if (pomodoro.status === "awaiting-start") {
+      sound.startAlarm("once");
+    } else if (pomodoro.status === "completed") {
+      sound.startAlarm();
+    }
+    return () => {
+      sound.stopAlarm();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pomodoro.status, pomodoro.phase]);
+
+  const isConfiguring = pomodoro.status === "configuring";
+  const isAwaitingStart = pomodoro.status === "awaiting-start";
+  const isCompleted = pomodoro.status === "completed";
+
+  const showStopSound = isCompleted && !alarmStopped && sound.soundId !== "none" && sound.ringDuration !== "once";
+
+  const handleStart = () => {
+    sound.primeAudio();
+    pomodoro.start();
+  };
+
+  const handleStopSound = () => {
+    sound.stopAlarm();
+    setAlarmStopped(true);
+  };
+
+  const focusedMinutes = Math.round((pomodoro.completedFocusSessions * pomodoro.plan.focusMs) / 60_000);
+
+  return (
+    <section
+      ref={containerRef}
+      aria-label="Pomodoro timer"
+      tabIndex={-1}
+      className={
+        focusView.isFocusView
+          ? "fixed inset-0 z-50 flex flex-col items-center justify-center overflow-y-auto bg-background px-6 py-8 outline-none"
+          : "relative mx-auto flex w-full max-w-xl flex-col items-center px-6 pb-8 pt-12 sm:pb-10 sm:pt-16"
+      }
+    >
+      <div className="absolute right-4 top-4 flex items-center gap-2">
+        <SoundMenu
+          soundId={sound.soundId}
+          onSelect={sound.setSoundId}
+          onPreview={sound.previewSound}
+          ringDuration={sound.ringDuration}
+          onSelectRingDuration={sound.setRingDuration}
+          onPrime={sound.primeAudio}
+        />
+        <button
+          type="button"
+          onClick={focusView.toggle}
+          aria-label={focusView.isFocusView ? "Exit focus view" : "Enter focus view"}
+          className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-border text-foreground-muted transition-colors duration-150 hover:border-accent/40 hover:text-foreground"
+        >
+          {focusView.isFocusView ? (
+            <Minimize2 className="h-[18px] w-[18px]" aria-hidden="true" />
+          ) : (
+            <Maximize2 className="h-[18px] w-[18px]" aria-hidden="true" />
+          )}
+        </button>
+      </div>
+
+      <h1 className="text-sm font-medium uppercase tracking-wide text-accent">Pomodoro Timer</h1>
+
+      {isAwaitingStart && (
+        <p className="mt-4 flex items-center gap-1.5 text-sm font-medium text-foreground">
+          <CheckCircle2 className="h-4 w-4 text-accent" aria-hidden="true" />
+          {pomodoro.phase === "focus" ? "Break complete" : "Focus complete"}
+        </p>
+      )}
+
+      {isCompleted && (
+        <div className="mt-4 flex animate-[completion-in_400ms_ease-out] flex-col items-center gap-2">
+          <p className="flex items-center gap-1.5 text-base font-semibold text-accent">
+            <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+            Session complete
+          </p>
+          <p className="text-sm text-foreground-muted">
+            {pomodoro.completedFocusSessions} focus session{pomodoro.completedFocusSessions === 1 ? "" : "s"} ·{" "}
+            {focusedMinutes} minutes focused
+          </p>
+          {showStopSound && (
+            <button
+              type="button"
+              onClick={handleStopSound}
+              className="text-xs font-medium text-foreground-muted underline underline-offset-4 transition-colors duration-150 hover:text-foreground"
+            >
+              Stop sound
+            </button>
+          )}
+        </div>
+      )}
+
+      {isConfiguring ? (
+        <div className="mt-8 flex w-full flex-col items-center gap-6">
+          <SessionPresets presetId={pomodoro.presetId} currentPlan={pomodoro.plan} onSelect={pomodoro.selectPreset} />
+          {pomodoro.presetId === "custom" && (
+            <SessionPlanEditor plan={pomodoro.plan} onChange={(plan) => pomodoro.selectPreset("custom", plan)} />
+          )}
+          <AutoStartToggle autoStart={pomodoro.autoStart} onToggle={pomodoro.toggleAutoStart} />
+        </div>
+      ) : (
+        <>
+          {!isCompleted && (
+            <SessionProgress
+              phase={pomodoro.phase}
+              focusPeriodsElapsed={pomodoro.focusPeriodsElapsed}
+              focusSessionsTarget={pomodoro.plan.focusSessionsTarget}
+            />
+          )}
+          <div className="mt-8 sm:mt-10">
+            <PomodoroDisplay
+              remainingMs={pomodoro.remainingMs}
+              phase={pomodoro.phase}
+              plan={pomodoro.plan}
+              isAwaitingStart={isAwaitingStart}
+              isCompleted={isCompleted}
+              size={focusView.isFocusView ? "focus" : "default"}
+            />
+          </div>
+        </>
+      )}
+
+      <PomodoroControls
+        status={pomodoro.status}
+        phase={pomodoro.phase}
+        size={focusView.isFocusView ? "focus" : "default"}
+        onStart={handleStart}
+        onPause={pomodoro.pause}
+        onResume={pomodoro.resume}
+        onBeginNext={pomodoro.beginNext}
+        onSkip={pomodoro.skip}
+        onEnd={pomodoro.end}
+        onRestart={pomodoro.restart}
+      />
+
+      {/* Announces discrete state changes only — never the continuously
+          ticking display, and never once per repetition of a phase's
+          transition sound. */}
+      <p className="sr-only" role="status" aria-live="polite">
+        {announcement}
+      </p>
+    </section>
+  );
+}
+
+type AutoStartToggleProps = {
+  autoStart: boolean;
+  onToggle: () => void;
+};
+
+function AutoStartToggle({ autoStart, onToggle }: AutoStartToggleProps) {
+  return (
+    <div className="flex flex-col items-center gap-2">
+      <p className="text-xs font-medium uppercase tracking-wide text-foreground-muted">Auto-start next phase</p>
+      <div
+        role="group"
+        aria-label="Auto-start next phase"
+        className="inline-flex items-center gap-1 rounded-full border border-border bg-surface p-1"
+      >
+        <button
+          type="button"
+          onClick={() => autoStart && onToggle()}
+          aria-pressed={!autoStart}
+          className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors duration-150 ${
+            !autoStart ? "bg-accent-solid text-white" : "text-foreground-muted hover:text-foreground"
+          }`}
+        >
+          Off
+        </button>
+        <button
+          type="button"
+          onClick={() => !autoStart && onToggle()}
+          aria-pressed={autoStart}
+          className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors duration-150 ${
+            autoStart ? "bg-accent-solid text-white" : "text-foreground-muted hover:text-foreground"
+          }`}
+        >
+          On
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// Adjusts state during render when status/phase changes since the last
+// render — the same pattern used by every other tool's announcement (see
+// stopwatch-app.tsx / countdown-app.tsx), not a useEffect that calls
+// setState. Auto-start chaining through multiple phases in one resolution
+// only changes (status, phase) once per settle, so this can't spam.
+function usePomodoroAnnouncement(
+  status: PomodoroStatus,
+  phase: PomodoroPhase,
+  focusPeriodsElapsed: number,
+  remainingMs: number,
+) {
+  const [announcement, setAnnouncement] = useState("");
+  const key = `${status}:${phase}`;
+  const [previousKey, setPreviousKey] = useState(key);
+
+  if (key !== previousKey) {
+    setPreviousKey(key);
+    if (status === "running" && phase === "focus") {
+      setAnnouncement(`Focus session ${focusPeriodsElapsed + 1} started`);
+    } else if (status === "running") {
+      setAnnouncement(`${phase === "short-break" ? "Short break" : "Long break"} started`);
+    } else if (status === "paused") {
+      setAnnouncement(`Paused at ${formatDurationForAnnouncement(remainingMs)}`);
+    } else if (status === "awaiting-start") {
+      setAnnouncement(
+        phase === "focus"
+          ? "Break complete. Ready to start the next focus session."
+          : "Focus complete. Ready to start your break.",
+      );
+    } else if (status === "completed") {
+      setAnnouncement("Pomodoro session complete");
+    } else {
+      setAnnouncement("Session reset");
+    }
+  }
+
+  return announcement;
+}

@@ -15,16 +15,15 @@ Each significant tool has its own crawlable, indexable, human-readable URL, for 
 ```
 /stopwatch
 /countdown-timer
+/pomodoro-timer
 /world-clock
 /time-zone-converter
-/pomodoro-timer
-/focus-timer
 /classroom-timer
 /presentation-timer
 /meeting-timer
 ```
 
-Each of these pages provides genuine, functional tooling plus useful, human-focused content — not a thin wrapper whose only purpose is to rank.
+Each of these pages provides genuine, functional tooling plus useful, human-focused content — not a thin wrapper whose only purpose is to rank. `/focus-timer` was deliberately *not* created alongside `/pomodoro-timer` in Phase 4: it would target essentially the same search intent and the same tool with no genuinely distinct content, which is exactly the "duplicated thin pages" practice rejected below. If a real product distinction ever justifies a separate focus-timer experience, it gets its own route then — not speculatively now.
 
 ## Explicitly rejected practices
 
@@ -75,6 +74,18 @@ Same treatment as `/stopwatch`:
 - **Reciprocal internal linking, now that both tools are real**: `/countdown-timer`'s supporting content links to `/stopwatch` ("Need to time something instead of counting down?"), and `/stopwatch`'s links to `/countdown-timer` (see above) — genuine, mutually relevant tools linking to each other, not a link farm.
 - Navigation updated: the header/mobile nav's "Timers" entry now points to `/countdown-timer` and lost its "Soon" badge; the homepage's "Timers" preview card is now a real link too, mirroring how the "Stopwatch" card was wired up in Phase 2.
 - No structured data, no duplicate/competing routes (`/online-timer`, `/5-minute-timer`, etc.) — same rationale as the stopwatch.
+
+## Phase 4 status: `/pomodoro-timer`
+
+Same treatment as `/stopwatch` and `/countdown-timer`:
+
+- Page-specific title, meta description, canonical URL (`alternates.canonical: "/pomodoro-timer"`), Open Graph/Twitter metadata — natural phrasing ("Pomodoro timer", "focus and break cycles", "Classic and Deep Work presets") without stuffing.
+- Added to `sitemap.ts` (priority 0.9, `changeFrequency: "monthly"`, same tier as `/stopwatch` and `/countdown-timer`).
+- Single `h1`, the plain product label ("Pomodoro Timer") — same "visible label ≠ SEO phrasing" split as the other two tools.
+- Restrained supporting content (`PomodoroSeoContent`), built to the same short shape from the start: a brief intro, two `<dt>/<dd>` pairs, a one-line "Useful for" list — not expanded further during the later UI/UX refinement pass, per the explicit instruction that visual refinement is not an invitation to add keyword-heavy text.
+- **Reciprocal internal linking**: `/stopwatch`'s and `/countdown-timer`'s supporting content each gained one link to `/pomodoro-timer`; `/pomodoro-timer`'s content links back to both.
+- Navigation updated: the header/mobile nav's "Focus" placeholder (`available: false`) became a real "Pomodoro" link; the homepage's feature-preview "Focus Mode" card became a real "Pomodoro" card linking to the route.
+- No structured data, no duplicate/competing routes — see "no `/focus-timer`" above.
 
 `/world-clock` and later tool pages arrive with their respective feature phases, per the "no thin pages" rule above.
 

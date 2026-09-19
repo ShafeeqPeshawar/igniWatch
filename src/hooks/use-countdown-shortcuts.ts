@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import type { CountdownStatus } from "@/lib/timing/countdown";
+import { isTypingTarget } from "@/lib/dom/is-typing-target";
 
 type CountdownShortcutActions = {
   status: CountdownStatus;
@@ -11,12 +12,6 @@ type CountdownShortcutActions = {
   reset: () => void;
   restart: () => void;
 };
-
-function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
-}
 
 // Space triggers whatever the *visible primary button* currently does
 // (Start / Pause / Resume / Restart once completed — see

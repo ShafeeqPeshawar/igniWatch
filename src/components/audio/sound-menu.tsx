@@ -22,6 +22,11 @@ type SoundMenuProps = {
 // it without changing your current selection. The menu stays open across
 // selections (it only closes on Escape or a click outside) since there
 // are now two related settings to adjust in one visit, not one.
+//
+// Tool-agnostic by design (no Countdown- or Pomodoro-specific logic) —
+// moved here from components/countdown/ once Pomodoro needed to reuse it
+// unmodified, per docs/ARCHITECTURE.md's dependency/structure policy on
+// relocating genuinely shared code rather than duplicating it.
 export function SoundMenu({
   soundId,
   onSelect,

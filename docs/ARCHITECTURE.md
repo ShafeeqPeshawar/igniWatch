@@ -2,7 +2,7 @@
 
 ## Status
 
-Phase 1, Phase 2 (Stopwatch), and Phase 3 (Countdown Timer) are complete. Installed: Next.js 16.3.5 (App Router, Turbopack), React 19.2.8, TypeScript 5 (strict), Tailwind CSS v4, ESLint 9 (flat config, `eslint-config-next`), lucide-react, Vitest 5. No dependencies were added in Phase 3. Package manager is npm; no workspaces/monorepo tooling. Hosting is still undecided — see Hosting below.
+Phase 1, Phase 2 (Stopwatch), Phase 3 (Countdown Timer), and Phase 4 (Pomodoro Timer) are complete. Installed: Next.js 16.3.5 (App Router, Turbopack), React 19.2.8, TypeScript 5 (strict), Tailwind CSS v4, ESLint 9 (flat config, `eslint-config-next`), lucide-react, Vitest 5. No dependencies were added in Phase 3 or Phase 4. Package manager is npm; no workspaces/monorepo tooling. Hosting is still undecided — see Hosting below.
 
 ## Framework decision
 
@@ -32,7 +32,7 @@ This decision can be revisited if a specific, demonstrated problem (e.g. JS payl
 
 Single Next.js application. Not a monorepo. A monorepo (e.g. pnpm workspaces + Turborepo) would be justified once there is a second consumer of shared code — for example embeddable widgets shipped as a separate build target. Introducing that structure before it's needed would be premature scaffolding around code that doesn't exist yet; this decision is revisited when embeds (a Phase 10+ differentiator) are actually scoped.
 
-Actual layout as of Phase 3 (grows over subsequent phases):
+Actual layout as of Phase 4 (grows over subsequent phases):
 
 ```
 igniwatch/
@@ -40,6 +40,7 @@ igniwatch/
     app/                    # Next.js routes, layout.tsx, globals.css (design tokens), robots.ts, sitemap.ts
       stopwatch/             # /stopwatch route: metadata + page composition only
       countdown-timer/        # /countdown-timer route: metadata + page composition only
+      pomodoro-timer/          # /pomodoro-timer route: metadata + page composition only
     components/
       ui/                   # foundational primitives: Button, Container, Card
       theme/                # ThemeProvider, ThemeToggle, ThemeScript (no-flash inline script)
@@ -47,16 +48,20 @@ igniwatch/
       home/                  # Phase 1 shell-only sections: Hero, FeaturePreview, ClockPreview (static, decorative)
       stopwatch/              # /stopwatch UI: StopwatchApp, StopwatchDisplay, StopwatchControls, LapList, ShortcutsHint, SEO content
       countdown/               # /countdown-timer UI: CountdownApp, CountdownDisplay, CountdownControls, DurationPresets, DurationEditor, SEO content
-    hooks/                    # use-stopwatch, use-countdown, use-{stopwatch,countdown}-shortcuts, use-focus-view (shared), use-completion-sound
+      pomodoro/                # /pomodoro-timer UI: PomodoroApp, PomodoroDisplay, PomodoroControls, SessionPresets, SessionPlanEditor, SessionProgress, SEO content
+      audio/                   # SoundMenu — genuinely shared UI once Pomodoro needed the same popover Countdown built, relocated from components/countdown/
+    hooks/                    # use-stopwatch, use-countdown, use-pomodoro, use-{stopwatch,countdown,pomodoro}-shortcuts, use-focus-view (shared), use-completion-sound
     lib/
       site-config.ts         # site name, description, nav, canonical URL
-      timing/                 # framework-agnostic domain logic + unit tests: stopwatch.ts, countdown.ts, format.ts, clock-store.ts
+      timing/                 # framework-agnostic domain logic + unit tests: stopwatch.ts, countdown.ts, pomodoro.ts, format.ts, clock-store.ts
+      audio/                   # Web Audio completion-sound synthesis (no assets, no dependency on lib/timing)
+      dom/                     # isTypingTarget — extracted once a third shortcut hook (Pomodoro's) needed the same check
       # timezone/, storage/ are added with the features that need them, not speculatively
   public/
   docs/
 ```
 
-`lib/timezone` and `lib/storage` (as a dedicated module — see Persistence below for the one small exception) are still intentionally not scaffolded — they're created with the phases that need them (World Clock, and whatever first needs broader local persistence), per the dependency/structure policy below. `components/widgets/` from the original Phase 1 sketch was renamed to per-tool folders (`components/stopwatch/`, `components/countdown/`, and so on for future tools) once real tools existed to organize around — a naming detail, not an architectural change.
+`lib/timezone` and `lib/storage` (as a dedicated module — see Persistence below for the one small exception) are still intentionally not scaffolded — they're created with the phases that need them (World Clock, and whatever first needs broader local persistence), per the dependency/structure policy below. `components/widgets/` from the original Phase 1 sketch was renamed to per-tool folders (`components/stopwatch/`, `components/countdown/`, `components/pomodoro/`, and so on for future tools) once real tools existed to organize around — a naming detail, not an architectural change.
 
 The governing discipline: **domain/timing logic lives in `lib/`, is framework-agnostic, and is unit-testable without React.** Components stay thin and presentational. This is what protects timer accuracy and keeps re-renders scoped, and it is enforced by folder convention rather than a package boundary until a real cross-application reuse need justifies a monorepo.
 
@@ -77,13 +82,26 @@ This pattern is the template for every future ticking display (countdown timer, 
 
 **Countdown (`src/lib/timing/countdown.ts`, Phase 3):** same discipline, adapted for a deadline instead of an elapsed-time origin — `targetEndAt` (a timestamp) replaces the stopwatch's `startedAt`, and `remainingMs` is the frozen/authoritative value whenever not running (mirroring `accumulatedMs`). One genuinely new piece: unlike the stopwatch (which never needs to change its own status without a user action), a countdown must detect *on its own* that the deadline has passed and transition `running → completed`. `tickCountdown(state, now)` does that as a pure, idempotent function — it returns the *same object reference* when nothing has changed, which `use-countdown.ts` uses to decide, during render, whether to call `setState` at all (the same "adjust state during render" pattern as the stopwatch's announcements, extended from "derived display text" to "derived status transition"). This is deliberately not a `useEffect` — see the reasoning above.
 
+**Pomodoro (`src/lib/timing/pomodoro.ts`, Phase 4):** a genuinely new engine rather than a reuse of `countdown.ts`, because a Pomodoro session has state a single countdown has no concept of — a phase sequence (`focus` / `short-break` / `long-break`) and a distinction between a phase merely *elapsing* and one being *credited as completed work*. `PomodoroStatus` adds a fifth status, `awaiting-start`, to the countdown's four: when a phase completes, the engine does not automatically start the next one — it loads the next phase at its full duration (`remainingMs = <phase>Ms`, `targetEndAt = null`) and waits in `awaiting-start` for an explicit `beginNextPhase` action, unless the user's Auto-start preference is on. This is what makes "the next phase is known but not running" a first-class engine state rather than something the UI has to fake.
+
+The long-break rule is structural, not a stored frequency: `completePhase(state, completionTime, wasSkipped)` increments `focusPeriodsElapsed` on every focus completion and compares it against `plan.focusSessionsTarget` — the *final* focus period routes to `long-break`, every other one routes to `short-break`, and completing a `long-break` always routes straight to `completed` (a long break, by construction, only ever follows the final focus period). An earlier design considered a separate `LONG_BREAK_FREQUENCY`-style setting (a break after every *N* sessions, independent of "is this the last one") and rejected it as unnecessary complexity once the actual product rule ("the final focus block gets the long break") was made explicit — there is no such setting anywhere in the implementation.
+
+`wasSkipped` is the parameter that keeps Skip from corrupting the session: `focusPeriodsElapsed` (which drives phase sequencing and session completion) always advances on a focus completion, skipped or not, but `completedFocusSessions` (the counter the completed-state summary reads) only advances when `wasSkipped` is false. A session where every focus period was skipped still reaches `completed` via the long break, correctly reporting zero completed sessions and zero focused minutes — verified directly in `pomodoro.test.ts` rather than left as an inference from the two-counter design.
+
+`tickPomodoro(state, now, autoStart)` resolves exactly one completed phase when `autoStart` is false (mirroring the countdown's single `running → completed` transition), and chains forward through as many boundaries as `now` has actually passed when `autoStart` is true — each subsequent phase's deadline is computed from the *previous phase's exact boundary* plus its own duration, never re-derived from `now`, so a tab backgrounded across several phases resolves to the correct settled state with no accumulated drift. This chaining is exercised directly with literal boundary timestamps in `pomodoro.test.ts`, not real-time waiting.
+
 **Shared clock store extraction:** `src/lib/timing/clock-store.ts` holds the single `requestAnimationFrame` loop originally written inline in `use-stopwatch.ts`. It was extracted, unchanged in behavior, when the countdown timer needed the identical mechanism — this is "reuse what's clearly common today," not speculative infrastructure: it existed once, a second real consumer appeared, so it moved to a shared location. `use-stopwatch.ts` was updated to import it; nothing about its exported behavior changed (verified via the existing test suite and a full build).
 
 **What was reused vs. built fresh for the countdown, and why:**
 - `useFocusView` — reused completely unchanged. It was already generic (a `containerRef`, no stopwatch-specific logic), so this needed no "generalization" work at all — the right amount of reuse was already in place from Phase 2.
 - The `aspect-square` + `width: fit-content` ring geometry — reused as a *technique*, reimplemented per-component (not extracted into a shared `<ProgressRing>`) because the countdown's progress math (linear drain over the full duration) and the stopwatch's (repeating 60-second sweep) are genuinely different, not just re-styled — a shared component would need a prop to switch between two unrelated behaviors, which is worse than two small, honest implementations. Revisit if a third tool needs a third variant of "ring around text."
 - The three-button capsule control layout — reused as a pattern (Restart/Primary/Reset instead of Lap/Primary/Reset), not shared code, for the same reason.
-- `isTypingTarget` (used by both shortcut hooks) — deliberately *not* extracted; it's 5 lines, duplicated once. Extract it if a third tool needs the same check.
+- `isTypingTarget` (used by all three shortcut hooks) — was deliberately *not* extracted for Countdown (Phase 3), since it was 5 lines duplicated once. Extracted in Phase 4 to `src/lib/dom/is-typing-target.ts` once a third tool (Pomodoro) needed the identical check, per the same "extract on genuine third use" discipline as the clock store above; Stopwatch's and Countdown's shortcut hooks were updated to import it, with no behavior change.
+
+**What was reused vs. built fresh for Pomodoro (Phase 4), and why:**
+- `useFocusView`, the ring/digit geometry, and the control-capsule pattern — all reused exactly as they were for Countdown; nothing about Pomodoro's needs required changing any of them.
+- `useCompletionSound` and `SoundMenu` — reused and extended (see Persistence and the audio-synthesis note below) rather than duplicated, since Pomodoro's transition/completion audio is the same underlying sound system with one additive capability (an optional ring-duration override for ordinary transitions). `SoundMenu` itself moved from `components/countdown/` to `components/audio/` — a plain relocation, its code and props are unchanged — once it had a second genuine consumer.
+- The Pomodoro domain engine itself was built fresh (see Timing engine principles above), since a phase-sequence/skip-accounting state machine is a different problem from a single deadline, not a restyled countdown.
 
 ## State management policy
 
@@ -114,6 +132,12 @@ Audio synthesis lives in `src/lib/audio/`, deliberately separate from `src/lib/t
 
 **Repeating alarm (added after the initial completion-sound work):** the same `lib/audio` vs. `lib/timing` separation extends to alarm *repetition*. `src/lib/audio/alarm-schedule.ts` holds pure, framework-independent scheduling decisions (`shouldPlayAgain(state, now)`, mirroring the `(state, now) → value` shape used throughout `lib/timing` for the same reason: trivial unit testing with literal timestamps, no fake timers) — it knows nothing about `setTimeout` or `AudioContext`. `src/lib/audio/alarm-session.ts` is the thin imperative layer that actually drives real `setTimeout`s from those decisions, exposing an explicit `start`/`stop`/`isRinging` API. `start()` always calls `stop()` first, so a session can never stack a second timer alongside an existing one — this is what makes "a second completion can't stack another alarm" true by construction rather than by careful bookkeeping elsewhere. The countdown engine remains entirely unaware any of this exists.
 
+### Installed in Phase 4
+
+None. Pomodoro reuses Phase 3's Web Audio completion-sound system in full (see above) rather than adding anything new to produce sound.
+
+`useCompletionSound.startAlarm` gained one additive, optional parameter (`overrideRingDuration`) so Pomodoro's ordinary phase-transition sound can play exactly once regardless of the user's stored Ring duration preference, while session completion still uses that stored preference in full — existing no-argument call sites (Countdown's) are unaffected, verified by Countdown's own passing tests and a full build.
+
 ### Explicitly deferred
 
 | Candidate | Would be justified when |
@@ -135,6 +159,8 @@ The key originally stored a boolean-ish `"on"`/`"off"` value (the Phase 3 comple
 A second, separately-named key, `igniwatch-countdown-ring-duration`, stores how long the alarm repeats (`"once"` / `"10s"` / `"30s"` / `"until-stopped"`), defaulting to `"30s"`. Same graceful-degradation approach: wrapped in try/catch, falls back to the default if storage is unavailable, and `resolveStoredRingDuration` (unit tested) falls back to the default for any value it doesn't recognize rather than leaving an invalid state in place.
 
 The configured duration is *not* persisted — each visit starts from the same default (5 minutes); revisit if that's shown to be worth the added state. Introduce `lib/storage` as a real module once a third thing needs persisting, per the dependency/structure policy above.
+
+**Pomodoro (Phase 4):** two additional keys, following the same graceful-degradation approach (try/catch, safe fallback on missing/invalid data). `igniwatch-pomodoro-autostart` stores `"on"`/`"off"` (default `"off"`, matching the approved manual-transitions-by-default decision); `resolveStoredAutoStart` treats anything other than the literal `"on"` as off. `igniwatch-pomodoro-plan` stores the selected preset and plan as JSON (`{ presetId, plan }`) — the app's first JSON-shaped, rather than single-string, persisted value; `resolveStoredPlan` parses it defensively and falls back to the Classic preset on any parse failure or malformed/incomplete shape, so a corrupted value can never leave the app in a broken configuring state. Sound choice and Ring duration continue to use their existing Phase 3 keys, shared as-is. Active session state (current phase, status, remaining time) is deliberately never persisted — each visit starts from `configuring`, consistent with the countdown's configured-duration policy above.
 
 ## Hosting/deployment
 

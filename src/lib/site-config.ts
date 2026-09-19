@@ -12,5 +12,5 @@ export const primaryNav = [
   { label: "Stopwatch", href: "/stopwatch" },
   { label: "Timers", href: "/countdown-timer" },
   { label: "World Clock", available: false },
-  { label: "Focus", available: false },
+  { label: "Pomodoro", href: "/pomodoro-timer" },
 ] as const;

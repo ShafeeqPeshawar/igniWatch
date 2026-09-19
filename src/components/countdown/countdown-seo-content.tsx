@@ -45,6 +45,10 @@ export function CountdownSeoContent() {
             <Link href="/stopwatch" className="font-medium text-accent underline underline-offset-4">
               Try the stopwatch
             </Link>
+            . Working in focus/break cycles?{" "}
+            <Link href="/pomodoro-timer" className="font-medium text-accent underline underline-offset-4">
+              Try the Pomodoro timer
+            </Link>
             .
           </p>
         </div>

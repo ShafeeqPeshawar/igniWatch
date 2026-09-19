@@ -110,12 +110,21 @@ export function useCompletionSound() {
     }
   }, []);
 
-  // Starts (or restarts) the repeating alarm for the *current* sound/ring
-  // duration. Always safe to call — the session itself stops any prior
-  // run first, so repeated completions can never stack sessions.
-  const startAlarm = useCallback(() => {
-    alarmSessionRef.current?.start(soundId, ringDuration);
-  }, [soundId, ringDuration]);
+  // Starts (or restarts) the repeating alarm for the current sound, using
+  // the stored ring-duration preference by default. `overrideRingDuration`
+  // is additive, for callers that need a specific ring behavior for one
+  // event type regardless of the user's stored preference (Pomodoro's
+  // ordinary phase transitions always ring "once", independent of whatever
+  // ring duration is configured — see use-pomodoro.ts) without touching
+  // what Countdown's existing, unparameterized `startAlarm()` calls do.
+  // Always safe to call — the session itself stops any prior run first, so
+  // repeated completions can never stack sessions.
+  const startAlarm = useCallback(
+    (overrideRingDuration?: RingDurationId) => {
+      alarmSessionRef.current?.start(soundId, overrideRingDuration ?? ringDuration);
+    },
+    [soundId, ringDuration],
+  );
 
   const stopAlarm = useCallback(() => {
     alarmSessionRef.current?.stop();

@@ -51,13 +51,27 @@ This file tracks feature-level scope and status as phases land. Update the statu
 | Navigation updated ("Timers" → `/countdown-timer`) | Done |
 | Screen Wake Lock | Not built — outside the Phase 3 brief actually given; candidate for a future pass, see [PERFORMANCE.md](PERFORMANCE.md) browser-limitations notes |
 
-## Phase 4 — Focus / Pomodoro Timer
+## Phase 4 — Pomodoro Timer (complete)
 
 | Feature | Status |
 |---|---|
-| Pomodoro/focus timer built on the countdown engine | Planned |
-| Focus mode (dim/blur of surrounding UI) | Planned |
-| Full-screen mode with iOS fallback | Planned |
+| `/pomodoro-timer` route with SEO content | Done |
+| Pure Pomodoro domain/timing engine (`lib/timing/pomodoro.ts`) | Done — unit tested, see `pomodoro.test.ts` (30 tests: exact Classic/Deep Work/Custom sequences, skip semantics, background multi-phase resolution) |
+| Classic preset (25 focus / 5 short break / 15 long break, 4 focus sessions) | Done |
+| Deep Work preset (50 focus / 10 short break / 20 long break, 3 focus sessions) | Done |
+| Custom plan (focus/short-break/long-break minutes, session count) | Done — four independent minute-based fields, clamped |
+| Bounded session model — short break after every non-final focus period, long break after the final focus period, session completes when that long break completes | Done — a structural rule, not a "long break every N sessions" setting |
+| Manual phase transitions (awaiting-start state, next phase loaded at full duration) | Done — Auto-start OFF by default |
+| Optional Auto-start (chains phases from exact prior deadlines; correctly resolves multiple elapsed phases after a backgrounded tab) | Done |
+| Skip (from running/paused/awaiting-start) without corrupting session progress | Done — skipped focus time is never credited in the completed-work summary |
+| Phase-transition and session-completion audio | Done — reuses Phase 3's sound system; transition sound plays once, final completion respects the stored Ring duration, "Stop sound" available |
+| Preferences persisted (Auto-start, selected plan) | Done — active session state is deliberately not persisted |
+| Keyboard shortcuts (Space, S) | Done |
+| Focus view (Fullscreen API + in-page fallback) | Done — reuses `useFocusView` from Phase 2 unchanged |
+| Navigation updated ("Pomodoro" → `/pomodoro-timer`) | Done |
+| UI/UX refinement pass (phase/session hierarchy, dot sizing, awaiting-start clarity, preset duration subtext) | Done |
+| Browser notifications | Not built — deferred, see [ROADMAP.md](ROADMAP.md) Phase 7 |
+| Persistent statistics/history | Not built — outside the Phase 4 brief actually given |
 
 ## Phase 5 — World Clock / Time Zone Converter
 

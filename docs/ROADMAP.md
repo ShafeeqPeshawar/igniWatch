@@ -22,9 +22,11 @@ Completion behaviour went through a full pass of its own: six generated Web Audi
 
 Screen Wake Lock was not implemented (outside the brief actually given for this phase); a candidate for a future pass.
 
-## Phase 4 — Focus / Pomodoro Timer
+## Phase 4 — Pomodoro Timer (complete)
 
-Builds on the countdown engine: focus mode (dim/blur of surrounding UI), full-screen mode with iOS fallback.
+`/pomodoro-timer`: a bounded focus/break session with its own pure domain engine (`lib/timing/pomodoro.ts`, unit tested), not a reuse of `countdown.ts` directly — a Pomodoro session tracks a phase sequence and truthful completed-work accounting that a single countdown has no concept of. Three presets — Classic (25 focus / 5 short break / 15 long break, 4 focus sessions), Deep Work (50 / 10 / 20, 3 focus sessions), and Custom (four independently editable minute-based fields) — drive a structural rule rather than a configurable frequency: every non-final completed focus period is followed by a short break, the final focus period is followed by a long break, and completing that long break ends the session. Phase transitions are manual by default (an "awaiting-start" state loads the next phase at full duration and waits for explicit confirmation), with an optional Auto-start preference that chains phases from exact prior deadlines and correctly resolves multiple elapsed phases after a backgrounded tab. Skipping a phase advances the sequence without corrupting it, and skipped focus time is never credited as completed work in the session summary.
+
+Reuses Phase 2/3's `useFocusView`, ring/digit geometry, and control-capsule pattern unchanged, and extends Phase 3's completion-sound system (`useCompletionSound`, `SoundMenu` relocated to `components/audio/` as a genuinely shared component) for phase-transition and session-completion audio. Navigation updated ("Pomodoro" → `/pomodoro-timer`); no `/focus-timer` thin-duplicate route was created. A dedicated UI/UX refinement pass followed initial implementation, separating phase/session hierarchy, enlarging the progress dots, and adding a restrained check indicator to the awaiting-start state.
 
 ## Phase 5 — World Clock / Time Zone Converter
 

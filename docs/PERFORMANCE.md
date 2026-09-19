@@ -10,6 +10,8 @@ Timer and stopwatch accuracy must never depend solely on counting render or inte
 
 The countdown adds one thing the stopwatch never needed: detecting, on its own, that its deadline has passed and transitioning to `completed`. That check (`tickCountdown`) runs during render as a cheap comparison against the already-synced `now` — it does not add a second timer, listener, or interval of any kind.
 
+**Pomodoro (Phase 4)** reads its ticking value through the same shared clock store as the stopwatch and countdown — no dedicated store, no separate `requestAnimationFrame` loop. Its own render-time check, `tickPomodoro`, extends the countdown's single-boundary check into a bounded chain: when the user's Auto-start preference is on, it resolves every phase boundary the already-synced `now` has actually passed in one pure pass (each boundary computed from the previous one plus that phase's exact duration, never re-derived from `now`), so a tab backgrounded across several phases settles correctly in a single render-time correction rather than needing several ticks to "catch up." When Auto-start is off, it resolves only the one phase that was actually running, exactly like the countdown's single transition. Either way, this adds no additional timer, listener, or interval beyond the one shared clock store.
+
 ## Rendering isolation
 
 The ticking widget is an isolated Client Component. Its state updates must not re-render the static page shell, navigation, or unrelated sections of the page. This is enforced by component boundaries, not by ad-hoc memoization sprinkled after the fact.

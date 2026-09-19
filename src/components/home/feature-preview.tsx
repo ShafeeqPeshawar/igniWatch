@@ -24,9 +24,9 @@ const categories = [
   },
   {
     icon: Focus,
-    label: "Focus Mode",
-    description: "A calm, full-screen space for what matters now.",
-    href: undefined,
+    label: "Pomodoro",
+    description: "Structured focus and break cycles, done right.",
+    href: "/pomodoro-timer",
   },
 ] as const;
 
@@ -38,9 +38,9 @@ export function FeaturePreview() {
           What&apos;s coming to igniWatch
         </h2>
         <p className="mt-2 max-w-2xl text-foreground-muted">
-          The stopwatch and countdown timer are live. The rest are in active
-          development, each getting its own focused, fast, fully accessible
-          page.
+          The stopwatch, countdown timer, and Pomodoro timer are live. The
+          rest are in active development, each getting its own focused,
+          fast, fully accessible page.
         </p>
 
         <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
