@@ -10,7 +10,7 @@ Full product vision: [docs/PRODUCT.md](docs/PRODUCT.md)
 
 ## Status
 
-Phase 1 ("Foundation & Design System") and Phase 2 ("Stopwatch") are complete: the Next.js application, the igniWatch design token system, the shell, and a production-quality `/stopwatch` tool exist. No other tool features (timers, world clock, etc.) are implemented yet — that begins in Phase 3. See [docs/ROADMAP.md](docs/ROADMAP.md).
+Phase 1 ("Foundation & Design System"), Phase 2 ("Stopwatch"), and Phase 3 ("Countdown Timer") are complete: the Next.js application, the igniWatch design token system, the shell, and production-quality `/stopwatch` and `/countdown-timer` tools exist. No other tool features (world clock, etc.) are implemented yet — that begins in Phase 4. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Tech stack
 
@@ -44,10 +44,12 @@ src/
     layout/       # SiteHeader, SiteFooter, MobileNav
     home/         # Phase 1 shell-only sections: Hero, FeaturePreview, ClockPreview
     stopwatch/    # /stopwatch UI: display, controls, lap list, shortcuts hint, SEO content
-  hooks/          # use-stopwatch, use-stopwatch-shortcuts, use-focus-view
+    countdown/    # /countdown-timer UI: display, controls, presets, duration editor, SEO content
+  hooks/          # use-stopwatch, use-countdown, use-{stopwatch,countdown}-shortcuts, use-focus-view (shared), use-completion-sound
   lib/
     site-config.ts
-    timing/       # framework-independent, unit-tested domain logic (e.g. stopwatch.ts, format.ts)
+    timing/       # framework-independent, unit-tested domain logic: stopwatch.ts, countdown.ts, format.ts, clock-store.ts (shared)
+    audio/        # Web Audio completion-sound synthesis (no assets, no dependency on lib/timing)
 ```
 
 ## Where things live

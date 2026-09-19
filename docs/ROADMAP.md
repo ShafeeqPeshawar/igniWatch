@@ -14,9 +14,13 @@ Next.js + TypeScript project initialization; folder architecture; **the foundati
 
 `/stopwatch`: digital stopwatch, start/pause/resume/reset, lap recording and history, wall-clock-accurate timing engine (unit tested), keyboard shortcuts, focus/fullscreen view, responsive and accessible, real SEO content. Set the reusable "hero timepiece" visual pattern (see [UI-UX.md](UI-UX.md)) and the `useSyncExternalStore`-based ticking pattern (see [ARCHITECTURE.md](ARCHITECTURE.md)) that future timers/clocks build on. Analog face and multiple watch faces remain deferred to Phase 6. Full detail: [FEATURES.md](FEATURES.md).
 
-## Phase 3 — Countdown Timer MVP
+## Phase 3 — Countdown Timer (complete)
 
-`/countdown-timer`: custom durations, presets, visual/audio completion alert, Screen Wake Lock with fallback.
+`/countdown-timer`: duration presets plus a precise custom-duration editor, start/pause/resume/reset/restart, a timestamp/deadline-accurate countdown engine (unit tested), a linear-drain progress ring, focus/fullscreen view (reusing Phase 2's `useFocusView` unchanged), keyboard shortcuts, and real SEO content. Navigation updated ("Timers" now links to it). Established that the Phase 2 patterns (ring geometry technique, control capsule layout, focus-view hook, discrete-announcement pattern) generalize cleanly to a second tool without modification — see [ARCHITECTURE.md](ARCHITECTURE.md) and [UI-UX.md](UI-UX.md) for exactly what was reused vs. built fresh.
+
+Completion behaviour went through a full pass of its own: six generated Web Audio completion sounds (Alarm — default — Bell, Chime, Digital, Gentle, and Sound off) selectable and previewable from a popover, plus a repeating alarm with a selectable Ring duration (Once, 10 sec, 30 sec, Until stopped — default 30 sec) built on an explicit start/stop/cleanup alarm session (`lib/audio/alarm-session.ts`) so repetition can never stack or leak timers, and a "Stop sound" action. Both the sound choice and the ring duration persist locally, independent of each other. See [FEATURES.md](FEATURES.md) and [ARCHITECTURE.md](ARCHITECTURE.md) for the full detail.
+
+Screen Wake Lock was not implemented (outside the brief actually given for this phase); a candidate for a future pass.
 
 ## Phase 4 — Focus / Pomodoro Timer
 

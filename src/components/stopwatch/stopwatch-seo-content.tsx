@@ -41,9 +41,9 @@ export function StopwatchSeoContent() {
           </div>
 
           <p className="mt-8 text-sm text-foreground-muted">
-            Looking for more igniWatch tools?{" "}
-            <Link href="/#preview" className="font-medium text-accent underline underline-offset-4">
-              See what&apos;s coming
+            Need to count down instead of up?{" "}
+            <Link href="/countdown-timer" className="font-medium text-accent underline underline-offset-4">
+              Try the countdown timer
             </Link>
             .
           </p>

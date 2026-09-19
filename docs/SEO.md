@@ -60,11 +60,23 @@ The first real tool page, per the URL structure above. Implemented:
 - Added to `sitemap.ts` (priority 0.9, `changeFrequency: "monthly"`, below the homepage's 1/`weekly`).
 - Single `h1`, the plain product label ("Stopwatch" — see "Visible label vs. SEO phrasing" in [UI-UX.md](UI-UX.md)), styled small/modest so the time display remains the dominant visual element. The "online stopwatch" phrasing lives in metadata and body copy instead, not the on-page label.
 - One `h2` below the tool (`StopwatchSeoContent`, refined in the Phase 2 refinement pass): a short "Free Online Stopwatch" intro paragraph, two brief feature pairs (Easy controls, Lap timing) as a `<dl>`, and a one-line "Useful for" list. The original version had five full `h2` sections; it was cut substantially because more visible text is not the same thing as better SEO for a page whose actual search intent is "use a stopwatch," not "read about one" — see "Restrained supporting content" in [UI-UX.md](UI-UX.md).
-- One internal link, to `/#preview` on the homepage — no links to routes that don't exist yet (no `/countdown-timer`, `/timers`, etc.), per the "no thin pages, no fake links" rule above.
+- One internal link. Originally pointed to `/#preview` on the homepage (no other real tool existed yet); updated in Phase 3 to point to `/countdown-timer` now that it genuinely exists, per the "no fake links to unfinished tools" rule — the link target changes as real routes appear, it doesn't get invented ahead of them.
 - No structured data added — there's no genuine FAQ or app-listing content on the page yet that would justify `FAQPage`/`WebApplication` schema; revisit if that content is added later.
 - No duplicate/competing routes (`/online-stopwatch`, `/digital-stopwatch`, etc.) were created — those terms are addressed through the page's own content instead, per the URL structure rule above.
 
-No other tool pages or structured data exist yet — both arrive with their respective feature phases, per the "no thin pages" rule above.
+## Phase 3 status: `/countdown-timer`
+
+Same treatment as `/stopwatch`:
+
+- Page-specific title ("Countdown Timer · igniWatch"), meta description, canonical URL (`alternates.canonical: "/countdown-timer"`), Open Graph/Twitter metadata — natural phrasing ("online countdown timer", "countdown timer", "custom duration") without stuffing.
+- Added to `sitemap.ts` (priority 0.9, `changeFrequency: "monthly"`, same tier as `/stopwatch`).
+- Single `h1`, the plain product label ("Countdown Timer"), styled small/modest — same "visible label ≠ SEO phrasing" split as the stopwatch, applied from the start rather than needing a refinement pass to get there.
+- One `h2` below the tool (`CountdownSeoContent`), built to the same restrained shape the stopwatch's content was refined into: a short "Free Online Countdown Timer" intro, two brief `<dt>/<dd>` pairs (Presets or precise, Focus view), a one-line "Useful for" list.
+- **Reciprocal internal linking, now that both tools are real**: `/countdown-timer`'s supporting content links to `/stopwatch` ("Need to time something instead of counting down?"), and `/stopwatch`'s links to `/countdown-timer` (see above) — genuine, mutually relevant tools linking to each other, not a link farm.
+- Navigation updated: the header/mobile nav's "Timers" entry now points to `/countdown-timer` and lost its "Soon" badge; the homepage's "Timers" preview card is now a real link too, mirroring how the "Stopwatch" card was wired up in Phase 2.
+- No structured data, no duplicate/competing routes (`/online-timer`, `/5-minute-timer`, etc.) — same rationale as the stopwatch.
+
+`/world-clock` and later tool pages arrive with their respective feature phases, per the "no thin pages" rule above.
 
 ## Rendering approach
 

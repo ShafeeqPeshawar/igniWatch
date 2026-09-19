@@ -34,14 +34,22 @@ This file tracks feature-level scope and status as phases land. Update the statu
 | Supporting content reduced to essentials | Done — see [SEO.md](SEO.md) |
 | Analog stopwatch face | Not built — deferred to Phase 6 per [ROADMAP.md](ROADMAP.md) |
 
-## Phase 3 — Countdown Timer MVP
+## Phase 3 — Countdown Timer (complete)
 
 | Feature | Status |
 |---|---|
-| `/countdown-timer` route with SEO content | Planned |
-| Custom durations and presets | Planned |
-| Visual + audio completion alert | Planned |
-| Screen Wake Lock with fallback | Planned |
+| `/countdown-timer` route with SEO content | Done |
+| Duration presets (1/5/10/15/30/45 min, 1 hour) | Done — configure-only, never auto-starts |
+| Custom duration entry (H/M/S) | Done — large tabular-numeral fields, not a plain form |
+| Start / pause / resume / reset / restart | Done — Reset and Restart both disabled while running; see [ARCHITECTURE.md](ARCHITECTURE.md) for the distinction |
+| Timestamp/deadline-accurate countdown engine (`lib/timing/countdown.ts`) | Done — unit tested, see `countdown.test.ts` |
+| Progress ring (linear drain over the full duration) | Done — deliberately different visual language from the stopwatch's sweep, see [UI-UX.md](UI-UX.md) |
+| Completion state + selectable completion sound | Done — 5 generated Web Audio sounds (Alarm/Bell/Chime/Digital/Gentle) plus Sound off, no audio assets; popover selector with preview, persisted, old on/off preference migrated |
+| Repeating completion alarm (Ring duration: Once/10 sec/30 sec/Until stopped) | Done — explicit start/stop alarm session (`lib/audio/alarm-session.ts`), pure/tested scheduling logic, "Stop sound" action, persisted separately from the sound choice, default 30 sec |
+| Keyboard shortcuts (Space/R) | Done |
+| Focus view (Fullscreen API + in-page fallback, keyboard trap) | Done — reused `useFocusView` from Phase 2 unchanged, no generalization needed |
+| Navigation updated ("Timers" → `/countdown-timer`) | Done |
+| Screen Wake Lock | Not built — outside the Phase 3 brief actually given; candidate for a future pass, see [PERFORMANCE.md](PERFORMANCE.md) browser-limitations notes |
 
 ## Phase 4 — Focus / Pomodoro Timer
 

@@ -118,6 +118,22 @@
   }
 }
 
+/* A single, non-repeating entrance for a state-change badge (e.g. the
+   countdown's "Time's up" indicator) — never a looping/repeating effect.
+   Used via the arbitrary-value utility animate-[completion-in_400ms_ease-out],
+   and automatically neutralised by the reduced-motion rule below like any
+   other animation. */
+@keyframes completion-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 /* Motion is purposeful, never decorative for its own sake, and every
    transition/animation is neutralised when the user asks for less motion. */
 @media (prefers-reduced-motion: reduce) {

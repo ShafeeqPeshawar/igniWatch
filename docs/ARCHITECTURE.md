@@ -2,7 +2,7 @@
 
 ## Status
 
-Phase 1 and Phase 2 (Stopwatch) are complete. Installed: Next.js 16.3.5 (App Router, Turbopack), React 19.2.8, TypeScript 5 (strict), Tailwind CSS v4, ESLint 9 (flat config, `eslint-config-next`), lucide-react, Vitest 5. Package manager is npm; no workspaces/monorepo tooling. Hosting is still undecided — see Hosting below.
+Phase 1, Phase 2 (Stopwatch), and Phase 3 (Countdown Timer) are complete. Installed: Next.js 16.3.5 (App Router, Turbopack), React 19.2.8, TypeScript 5 (strict), Tailwind CSS v4, ESLint 9 (flat config, `eslint-config-next`), lucide-react, Vitest 5. No dependencies were added in Phase 3. Package manager is npm; no workspaces/monorepo tooling. Hosting is still undecided — see Hosting below.
 
 ## Framework decision
 
@@ -32,29 +32,31 @@ This decision can be revisited if a specific, demonstrated problem (e.g. JS payl
 
 Single Next.js application. Not a monorepo. A monorepo (e.g. pnpm workspaces + Turborepo) would be justified once there is a second consumer of shared code — for example embeddable widgets shipped as a separate build target. Introducing that structure before it's needed would be premature scaffolding around code that doesn't exist yet; this decision is revisited when embeds (a Phase 10+ differentiator) are actually scoped.
 
-Actual layout as of Phase 2 (grows over subsequent phases):
+Actual layout as of Phase 3 (grows over subsequent phases):
 
 ```
 igniwatch/
   src/
     app/                    # Next.js routes, layout.tsx, globals.css (design tokens), robots.ts, sitemap.ts
       stopwatch/             # /stopwatch route: metadata + page composition only
+      countdown-timer/        # /countdown-timer route: metadata + page composition only
     components/
       ui/                   # foundational primitives: Button, Container, Card
       theme/                # ThemeProvider, ThemeToggle, ThemeScript (no-flash inline script)
       layout/                # SiteHeader, SiteFooter, MobileNav
       home/                  # Phase 1 shell-only sections: Hero, FeaturePreview, ClockPreview (static, decorative)
       stopwatch/              # /stopwatch UI: StopwatchApp, StopwatchDisplay, StopwatchControls, LapList, ShortcutsHint, SEO content
-    hooks/                    # use-stopwatch, use-stopwatch-shortcuts, use-focus-view — the React glue around lib/timing
+      countdown/               # /countdown-timer UI: CountdownApp, CountdownDisplay, CountdownControls, DurationPresets, DurationEditor, SEO content
+    hooks/                    # use-stopwatch, use-countdown, use-{stopwatch,countdown}-shortcuts, use-focus-view (shared), use-completion-sound
     lib/
       site-config.ts         # site name, description, nav, canonical URL
-      timing/                 # framework-agnostic domain logic + unit tests: stopwatch.ts, format.ts
+      timing/                 # framework-agnostic domain logic + unit tests: stopwatch.ts, countdown.ts, format.ts, clock-store.ts
       # timezone/, storage/ are added with the features that need them, not speculatively
   public/
   docs/
 ```
 
-`lib/timezone` and `lib/storage` are still intentionally not scaffolded — they're created with the phases that need them (World Clock, and whatever first needs local persistence), per the dependency/structure policy below. `components/widgets/` from the original Phase 1 sketch was renamed to per-tool folders (`components/stopwatch/`, and so on for future tools) once a real tool existed to organize around — a naming detail, not an architectural change.
+`lib/timezone` and `lib/storage` (as a dedicated module — see Persistence below for the one small exception) are still intentionally not scaffolded — they're created with the phases that need them (World Clock, and whatever first needs broader local persistence), per the dependency/structure policy below. `components/widgets/` from the original Phase 1 sketch was renamed to per-tool folders (`components/stopwatch/`, `components/countdown/`, and so on for future tools) once real tools existed to organize around — a naming detail, not an architectural change.
 
 The governing discipline: **domain/timing logic lives in `lib/`, is framework-agnostic, and is unit-testable without React.** Components stay thin and presentational. This is what protects timer accuracy and keeps re-renders scoped, and it is enforced by folder convention rather than a package boundary until a real cross-application reuse need justifies a monorepo.
 
@@ -72,6 +74,16 @@ On the React side (`src/hooks/use-stopwatch.ts`), reading `Date.now()` directly 
 - State that depends on props/state from a previous render (e.g. the stopwatch's screen-reader announcement, which fires only on discrete start/pause/lap/reset transitions) is derived by comparing against a `useState`-tracked previous value directly in the render body, not via a `useEffect` that calls `setState` — the pattern React's own docs recommend, since it avoids an extra committed render before an effect would otherwise correct it.
 
 This pattern is the template for every future ticking display (countdown timer, clocks) — reach for it rather than re-deriving the same fix.
+
+**Countdown (`src/lib/timing/countdown.ts`, Phase 3):** same discipline, adapted for a deadline instead of an elapsed-time origin — `targetEndAt` (a timestamp) replaces the stopwatch's `startedAt`, and `remainingMs` is the frozen/authoritative value whenever not running (mirroring `accumulatedMs`). One genuinely new piece: unlike the stopwatch (which never needs to change its own status without a user action), a countdown must detect *on its own* that the deadline has passed and transition `running → completed`. `tickCountdown(state, now)` does that as a pure, idempotent function — it returns the *same object reference* when nothing has changed, which `use-countdown.ts` uses to decide, during render, whether to call `setState` at all (the same "adjust state during render" pattern as the stopwatch's announcements, extended from "derived display text" to "derived status transition"). This is deliberately not a `useEffect` — see the reasoning above.
+
+**Shared clock store extraction:** `src/lib/timing/clock-store.ts` holds the single `requestAnimationFrame` loop originally written inline in `use-stopwatch.ts`. It was extracted, unchanged in behavior, when the countdown timer needed the identical mechanism — this is "reuse what's clearly common today," not speculative infrastructure: it existed once, a second real consumer appeared, so it moved to a shared location. `use-stopwatch.ts` was updated to import it; nothing about its exported behavior changed (verified via the existing test suite and a full build).
+
+**What was reused vs. built fresh for the countdown, and why:**
+- `useFocusView` — reused completely unchanged. It was already generic (a `containerRef`, no stopwatch-specific logic), so this needed no "generalization" work at all — the right amount of reuse was already in place from Phase 2.
+- The `aspect-square` + `width: fit-content` ring geometry — reused as a *technique*, reimplemented per-component (not extracted into a shared `<ProgressRing>`) because the countdown's progress math (linear drain over the full duration) and the stopwatch's (repeating 60-second sweep) are genuinely different, not just re-styled — a shared component would need a prop to switch between two unrelated behaviors, which is worse than two small, honest implementations. Revisit if a third tool needs a third variant of "ring around text."
+- The three-button capsule control layout — reused as a pattern (Restart/Primary/Reset instead of Lap/Primary/Reset), not shared code, for the same reason.
+- `isTypingTarget` (used by both shortcut hooks) — deliberately *not* extracted; it's 5 lines, duplicated once. Extract it if a third tool needs the same check.
 
 ## State management policy
 
@@ -94,6 +106,14 @@ Every dependency must be justified by the phase currently being built, not by an
 |---|---|
 | Vitest 5 | `src/lib/timing/stopwatch.ts` is real, non-trivial domain logic (a state machine plus elapsed-time math) that genuinely needed unit tests — the condition set in Phase 1 for adding a test runner. No React Testing Library: nothing is tested at the component level yet (see Explicitly deferred). `@types/node` was bumped from `^20` to `^24` to match the Node version actually in use, which Vitest's peer dependencies required. |
 
+### Installed in Phase 3
+
+None. The countdown timer's completion sounds (a curated set of six, including "off" — see `src/lib/audio/completion-sounds.ts`) are all generated via the Web Audio API, not audio assets (no licensing question, no bundle-size cost), and the selected sound persists via `localStorage` directly — see Persistence below.
+
+Audio synthesis lives in `src/lib/audio/`, deliberately separate from `src/lib/timing/`: it's a browser-audio concern, not countdown domain logic, and `countdown.ts` has (and must keep) no dependency on it or on `AudioContext`.
+
+**Repeating alarm (added after the initial completion-sound work):** the same `lib/audio` vs. `lib/timing` separation extends to alarm *repetition*. `src/lib/audio/alarm-schedule.ts` holds pure, framework-independent scheduling decisions (`shouldPlayAgain(state, now)`, mirroring the `(state, now) → value` shape used throughout `lib/timing` for the same reason: trivial unit testing with literal timestamps, no fake timers) — it knows nothing about `setTimeout` or `AudioContext`. `src/lib/audio/alarm-session.ts` is the thin imperative layer that actually drives real `setTimeout`s from those decisions, exposing an explicit `start`/`stop`/`isRinging` API. `start()` always calls `stop()` first, so a session can never stack a second timer alongside an existing one — this is what makes "a second completion can't stack another alarm" true by construction rather than by careful bookkeeping elsewhere. The countdown engine remains entirely unaware any of this exists.
+
 ### Explicitly deferred
 
 | Candidate | Would be justified when |
@@ -105,6 +125,16 @@ Every dependency must be justified by the phase currently being built, not by an
 | `next-themes` | Not used. Theme switching (light/dark, persisted, no-flash) was hand-rolled in `src/components/theme` (~60 lines) since the problem was small enough not to justify a dependency. |
 
 Explicitly rejected unless a specific need overrides this later: moment.js (native `Intl`/`Date` suffice), lodash, prebuilt UI kits (MUI/Bootstrap/Ant — conflict with the non-generic UI requirement), Redux/Zustand (no cross-cutting state yet — the Phase 2 stopwatch's state lives entirely in one hook), runtime CSS-in-JS, an animation library (the Phase 2 sweep ring and button micro-interactions are plain CSS/SVG).
+
+## Persistence
+
+Nothing was persisted before Phase 3. The countdown timer's selected completion sound is stored via `window.localStorage` (key `igniwatch-countdown-sound`, value one of the `CompletionSoundId`s — `"alarm"`, `"bell"`, `"chime"`, `"digital"`, `"gentle"`, `"none"`) from `src/hooks/use-completion-sound.ts` — no dedicated `lib/storage` module yet, since this is the first and only thing being persisted and a full wrapper module would be speculative for one value. Reads/writes are wrapped in `try`/`catch` and fall back to the in-memory default (`"alarm"`) if storage is unavailable (private browsing, disabled storage, quota) — the preference just won't survive a reload in that case, which is an acceptable degradation, not an error.
+
+The key originally stored a boolean-ish `"on"`/`"off"` value (the Phase 3 completion tone's initial simple on/off toggle, before the multi-sound picker existed). `resolveStoredSoundPreference` (`src/lib/audio/completion-sounds.ts`, unit tested) migrates that transparently — `"on"` becomes the new default sound, `"off"` becomes `"none"`, anything else unrecognized also falls back to the default — so an existing user's stored value is never left in a broken/invalid state.
+
+A second, separately-named key, `igniwatch-countdown-ring-duration`, stores how long the alarm repeats (`"once"` / `"10s"` / `"30s"` / `"until-stopped"`), defaulting to `"30s"`. Same graceful-degradation approach: wrapped in try/catch, falls back to the default if storage is unavailable, and `resolveStoredRingDuration` (unit tested) falls back to the default for any value it doesn't recognize rather than leaving an invalid state in place.
+
+The configured duration is *not* persisted — each visit starts from the same default (5 minutes); revisit if that's shown to be worth the added state. Introduce `lib/storage` as a real module once a third thing needs persisting, per the dependency/structure policy above.
 
 ## Hosting/deployment
 

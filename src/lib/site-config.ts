@@ -10,7 +10,7 @@ export const siteConfig = {
 
 export const primaryNav = [
   { label: "Stopwatch", href: "/stopwatch" },
-  { label: "Timers", available: false },
+  { label: "Timers", href: "/countdown-timer" },
   { label: "World Clock", available: false },
   { label: "Focus", available: false },
 ] as const;
