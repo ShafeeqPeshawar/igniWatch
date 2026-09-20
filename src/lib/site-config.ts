@@ -11,6 +11,6 @@ export const siteConfig = {
 export const primaryNav = [
   { label: "Stopwatch", href: "/stopwatch" },
   { label: "Timers", href: "/countdown-timer" },
-  { label: "World Clock", available: false },
+  { label: "World Clock", href: "/world-clock" },
   { label: "Pomodoro", href: "/pomodoro-timer" },
 ] as const;

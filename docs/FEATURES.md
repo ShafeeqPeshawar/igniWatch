@@ -73,14 +73,29 @@ This file tracks feature-level scope and status as phases land. Update the statu
 | Browser notifications | Not built — deferred, see [ROADMAP.md](ROADMAP.md) Phase 7 |
 | Persistent statistics/history | Not built — outside the Phase 4 brief actually given |
 
-## Phase 5 — World Clock / Time Zone Converter
+## Phase 5 — World Clock (complete) / Time Zone Converter (not yet implemented)
 
 | Feature | Status |
 |---|---|
-| `/world-clock` and `/time-zone-converter` routes | Planned |
-| City/time zone search (Intl-based) | Planned |
-| Saved favourite locations | Planned |
-| Multi-location display and comparison | Planned |
+| Curated bundled city/IANA-time-zone directory (`lib/timezone/city-directory.ts`, ~200 cities) | Done — unit tested, including validating every zone against the runtime via `Intl.DateTimeFormat` construction |
+| City search (prefix/substring/alias/country, case- and diacritic-insensitive, deterministic ordering) | Done — unit tested |
+| Local time-zone detection (`Intl.DateTimeFormat().resolvedOptions().timeZone`, safe fallback, never geolocation) | Done — unit tested |
+| Time-zone formatting utilities (local time, date, UTC offset, optional abbreviation, difference from a reference zone, Yesterday/Today/Tomorrow, 12/24-hour default) | Done — unit tested, including explicit DST-transition tests for real 2026 dates |
+| Saved-location domain model + pure operations (add/remove/reorder, duplicate detection, 12-location max, first-visit example resolution, first-visit-vs-intentionally-empty distinction) | Done — unit tested |
+| Low-frequency (~1Hz) wall-clock source (`lib/timing/clock-store.ts`, `wallClockStore`) | Done — now consumed by `use-world-clock.ts` |
+| Minimal local-storage abstraction (`lib/storage/`) | Done — now consumed by `use-world-clock.ts`; other tools keep their existing inline approach unchanged |
+| `/world-clock` route with SEO content | Done |
+| Local time hero (auto-detected zone, hours/minutes/seconds, truthful zone label — never a guessed city) | Done |
+| Saved-location list (city, country, time, date, UTC offset, difference from Local, Yesterday/Tomorrow) | Done — a divided list, not a card grid |
+| First-visit example locations (New York/Dubai/Tokyo, filtered against Local's zone) | Done |
+| Add City search (accessible combobox dialog, keyboard navigation, duplicate/limit handling, no network request) | Done |
+| Edit mode (reorder via Move up/down, remove) — keyboard-accessible, no drag-and-drop dependency | Done |
+| 12-hour/24-hour format toggle (locale default, persisted override) | Done |
+| Persistence (saved locations, hour format); Local zone and UI/dialog state never persisted | Done |
+| Navigation, homepage, sitemap, reciprocal internal links | Done |
+| `/time-zone-converter` route | Not yet implemented — a separate, later Phase 5 sub-phase, see [ROADMAP.md](ROADMAP.md) |
+| Day/night indication | Deferred — a simplistic fixed-hour heuristic was considered and rejected as potentially misleading about sunrise/sunset accuracy it doesn't have; may be revisited with a genuinely accurate approach later |
+| Analog clock face | Deferred to Phase 6, per existing scope boundary |
 
 ## Phase 6 — Design system expansion
 

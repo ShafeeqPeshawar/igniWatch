@@ -60,6 +60,18 @@ New interaction patterns established building `/stopwatch` (`src/components/stop
 - **The custom plan's four fields are real labeled inputs.** `SessionPlanEditor` gives each of Focus/Short break/Long break/Sessions a real `<label htmlFor>`, matching the Countdown duration editor's established pattern rather than an `aria-label`-only shortcut.
 - **"Stop sound" reuses the Countdown's established pattern.** A plain, unambiguous `<button>`, rendered only while it could do something (a non-"Once" alarm is actually sounding at session completion) — same rationale as the countdown's version.
 
+## Phase 5 status: the World Clock
+
+`/world-clock` (`src/components/world-clock/`) reuses the established discrete-announcement pattern and non-colour-only signaling rules; what's new for a page whose primary content is several simultaneously "ticking" clocks:
+
+- **No per-second/per-minute chatter, from any clock.** The `role="status"` region only ever announces discrete actions the user just took — "Tokyo added," "Dubai removed," "New York moved up," "24-hour format selected" — never a tick, no matter how many locations are on screen or how the wall-clock store updates them.
+- **An accessible combobox for Add City**, not a bare filtered list. The search input carries `role="combobox"` with `aria-expanded`, `aria-controls`, and `aria-activedescendant` pointing at the currently active result; results are a real `role="listbox"`/`role="option"` structure. Arrow keys move the active option, Enter selects it, Escape closes the dialog — the mouse is never required.
+- **The dialog is a genuine modal**, unlike the lighter `SoundMenu` popover: it carries `aria-modal="true"` with a labelled heading, focuses the search input on open, and traps Tab within itself using the exact same tested wrap decision (`getFocusWrapTarget`) `useFocusView`'s fallback overlay already uses — reused directly, not reimplemented, since it's the identical problem applied to a different container. Closing (Escape, the close button, or a backdrop click) returns focus to the Add City button that opened it.
+- **A duplicate or at-limit result is genuinely disabled, not just styled to look unavailable** — a real `disabled` attribute on its button, with "Already added" replacing its time preview as the visible (and so equally available to screen readers) reason, and the 12-location maximum stated as plain text in the dialog rather than only communicated by results silently failing to respond.
+- **Reorder is keyboard-first, not drag-only.** Edit mode's Move up/down and Remove are real, individually labelled buttons ("Move Tokyo up," "Remove Dubai") with `disabled` correctly applied at the first/last boundary — no drag-and-drop path exists at all in this MVP, so there's no keyboard-inaccessible-by-default interaction to work around.
+- **Yesterday/Tomorrow is a text label, not a colour.** It only appears when the calendar-date relationship is genuinely not "today," and reads as plain text next to the date — consistent with the countdown urgency cue and Pomodoro's phase-state signaling elsewhere in this document.
+- **The Local hero's truthful zone label doubles as an accessibility improvement, not just a factual one** — a screen reader user hears "Europe / London," not a fabricated city name the browser never actually confirmed.
+
 ## Verification
 
 Automated tooling (axe, Lighthouse) and manual keyboard/screen-reader passes are not yet run as part of an automated check — there's no CI yet to run them in. Until then, treat each phase's accessibility claims as implemented-per-the-standard-above but not independently verified, and spot-check manually (Tab through the page, toggle the theme, resize to mobile width) before relying on them.

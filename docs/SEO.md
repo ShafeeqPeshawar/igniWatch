@@ -87,7 +87,19 @@ Same treatment as `/stopwatch` and `/countdown-timer`:
 - Navigation updated: the header/mobile nav's "Focus" placeholder (`available: false`) became a real "Pomodoro" link; the homepage's feature-preview "Focus Mode" card became a real "Pomodoro" card linking to the route.
 - No structured data, no duplicate/competing routes — see "no `/focus-timer`" above.
 
-`/world-clock` and later tool pages arrive with their respective feature phases, per the "no thin pages" rule above.
+## Phase 5 status: `/world-clock`
+
+Same treatment as the other three tools:
+
+- Page-specific title ("World Clock · igniWatch"), meta description, canonical URL (`alternates.canonical: "/world-clock"`), Open Graph/Twitter metadata — natural phrasing ("current local time," "multiple cities and time zones") without stuffing.
+- Added to `sitemap.ts` (priority 0.9, `changeFrequency: "monthly"`, same tier as the other three tools).
+- Single `h1`, the plain product label ("World Clock") — same "visible label ≠ SEO phrasing" split as every other tool.
+- Restrained supporting content (`WorldClockSeoContent`), the same short shape from the start: a brief intro, two `<dt>/<dd>` pairs, a one-line "Useful for" list.
+- **Reciprocal internal linking**: `/stopwatch`'s, `/countdown-timer`'s, and `/pomodoro-timer`'s supporting content each gained one link to `/world-clock`; `/world-clock`'s content links back to all three.
+- Navigation updated: the header/mobile nav's "World Clock" placeholder (`available: false`) became a real link; the homepage's feature-preview "World Clock" card became a real link too. With all four `primaryNav` entries now real routes, the "disabled nav item with a Soon badge" rendering branch in `SiteHeader`/`MobileNav` was removed as genuinely dead code (confirmed by TypeScript's own narrowing, not a stylistic call) — see [ARCHITECTURE.md](ARCHITECTURE.md).
+- No structured data, no city-specific doorway routes (`/current-time-in-tokyo`, `/time-in-london`, etc.) — see the URL-structure note above; no `/time-zone-converter` yet, deferred per [ROADMAP.md](ROADMAP.md).
+
+Later tool pages arrive with their respective feature phases, per the "no thin pages" rule above.
 
 ## Rendering approach
 

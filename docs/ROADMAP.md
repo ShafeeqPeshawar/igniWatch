@@ -28,9 +28,11 @@ Screen Wake Lock was not implemented (outside the brief actually given for this 
 
 Reuses Phase 2/3's `useFocusView`, ring/digit geometry, and control-capsule pattern unchanged, and extends Phase 3's completion-sound system (`useCompletionSound`, `SoundMenu` relocated to `components/audio/` as a genuinely shared component) for phase-transition and session-completion audio. Navigation updated ("Pomodoro" → `/pomodoro-timer`); no `/focus-timer` thin-duplicate route was created. A dedicated UI/UX refinement pass followed initial implementation, separating phase/session hierarchy, enlarging the progress dots, and adding a restrained check indicator to the awaiting-start state.
 
-## Phase 5 — World Clock / Time Zone Converter
+## Phase 5 — World Clock (complete) / Time Zone Converter (not yet implemented)
 
-`/world-clock`, `/time-zone-converter`: Intl-based city/time zone search, saved favourites, multi-location display and comparison.
+`/world-clock`: a Local time hero (auto-detected from the browser's IANA zone, never geolocation, never persisted) plus an ordered list of saved international locations — city, country, current time, date, UTC offset, and a human-readable "ahead"/"behind" difference from Local, with a Yesterday/Tomorrow indicator where the calendar date genuinely differs. Built on the Phase 5 foundation (curated 203-city directory, `Intl`-based formatting/DST utilities, a low-frequency wall-clock source, a minimal local-storage abstraction — see [ARCHITECTURE.md](ARCHITECTURE.md)): first-time visitors are seeded with New York/Dubai/Tokyo (excluding any that share the visitor's own Local zone), can search and add any directory city through an accessible combobox dialog (no network request), and can reorder/remove saved locations through an explicit Edit mode. A 12-location maximum is enforced without silently evicting anything. 12-/24-hour format defaults to the browser locale and persists as an override. Navigation, sitemap, homepage, and reciprocal internal links were all updated to treat `/world-clock` as a real, live tool. The implementation went through a dedicated visual-refinement pass (corrected hero display sizing, human-readable time-difference wording, a refined Add City dialog and toolbar — see [UI-UX.md](UI-UX.md)) and has since passed human visual review in a real browser; this checkpoint is closed.
+
+`/time-zone-converter` remains **not yet implemented**, deferred to a later Phase 5 sub-phase that will reuse this same foundation, per the original Phase 5A reasoning — see [FEATURES.md](FEATURES.md). It is not part of this checkpoint.
 
 ## Phase 6 — Design system expansion
 

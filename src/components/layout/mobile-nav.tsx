@@ -34,25 +34,13 @@ export function MobileNav() {
             <ul className="flex flex-col gap-1">
               {primaryNav.map((item) => (
                 <li key={item.label}>
-                  {"href" in item ? (
-                    <Link
-                      href={item.href}
-                      onClick={() => setOpen(false)}
-                      className="flex items-center rounded-md px-3 py-2.5 text-sm text-foreground-muted transition-colors duration-150 hover:text-foreground"
-                    >
-                      {item.label}
-                    </Link>
-                  ) : (
-                    <span
-                      aria-disabled="true"
-                      className="flex items-center justify-between rounded-md px-3 py-2.5 text-sm text-foreground-muted/70"
-                    >
-                      {item.label}
-                      <span className="rounded-full bg-border px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-foreground-muted">
-                        Soon
-                      </span>
-                    </span>
-                  )}
+                  <Link
+                    href={item.href}
+                    onClick={() => setOpen(false)}
+                    className="flex items-center rounded-md px-3 py-2.5 text-sm text-foreground-muted transition-colors duration-150 hover:text-foreground"
+                  >
+                    {item.label}
+                  </Link>
                 </li>
               ))}
             </ul>

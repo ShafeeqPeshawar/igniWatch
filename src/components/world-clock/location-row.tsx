@@ -1,0 +1,117 @@
+import { ChevronDown, ChevronUp, X } from "lucide-react";
+import type { SavedLocation } from "@/lib/timezone/saved-location";
+import {
+  formatDifferenceLabel,
+  formatUtcOffsetLabel,
+  formatZoneDate,
+  formatZoneTime,
+  getDayRelationship,
+  getDifferenceFromReferenceMinutes,
+  getTimeZoneOffsetMinutes,
+  type HourFormat,
+} from "@/lib/timezone/timezone-format";
+
+type LocationRowProps = {
+  location: SavedLocation;
+  now: number;
+  hourFormat: HourFormat;
+  localTimeZone: string;
+  editMode: boolean;
+  isFirst: boolean;
+  isLast: boolean;
+  onRemove: (id: string) => void;
+  onMoveUp: (id: string) => void;
+  onMoveDown: (id: string) => void;
+};
+
+const DAY_LABEL: Record<"yesterday" | "tomorrow", string> = {
+  yesterday: "Yesterday",
+  tomorrow: "Tomorrow",
+};
+
+// All time-zone math goes through lib/timezone's tested utilities —
+// nothing here computes an offset or a day relationship itself. "Today"
+// deliberately has no badge (it's the normal state); only a genuine
+// Yesterday/Tomorrow gets one, and it reads as text, not colour, so it
+// isn't the only cue (see docs/ACCESSIBILITY.md).
+export function LocationRow({
+  location,
+  now,
+  hourFormat,
+  localTimeZone,
+  editMode,
+  isFirst,
+  isLast,
+  onRemove,
+  onMoveUp,
+  onMoveDown,
+}: LocationRowProps) {
+  const isReady = now > 0;
+  const dayRelationship = isReady ? getDayRelationship(now, location.timeZone, localTimeZone) : "today";
+  const dayBadge = dayRelationship === "yesterday" || dayRelationship === "tomorrow" ? DAY_LABEL[dayRelationship] : null;
+  const offsetLabel = isReady ? formatUtcOffsetLabel(getTimeZoneOffsetMinutes(location.timeZone, now)) : "";
+  const differenceLabel = isReady
+    ? formatDifferenceLabel(getDifferenceFromReferenceMinutes(now, location.timeZone, localTimeZone))
+    : "";
+
+  return (
+    <li className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+      <div className="min-w-0">
+        <p className="truncate text-lg font-semibold text-foreground">{location.city}</p>
+        <p className="truncate text-sm text-foreground-muted">{location.country}</p>
+      </div>
+
+      <div className="flex items-center gap-4 sm:gap-6">
+        <div className="sm:text-right">
+          <p className="whitespace-nowrap font-display text-2xl tabular-nums tracking-tight text-foreground sm:text-3xl">
+            {isReady ? formatZoneTime(now, location.timeZone, hourFormat) : "--:--"}
+          </p>
+          <p className="mt-1 whitespace-nowrap text-sm text-foreground-muted">
+            {isReady ? formatZoneDate(now, location.timeZone) : ""}
+            {dayBadge && (
+              <span className="ml-1.5 rounded-full border border-border px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-foreground-muted">
+                {dayBadge}
+              </span>
+            )}
+          </p>
+          {isReady && (
+            <p className="mt-1 whitespace-nowrap text-xs text-foreground-muted">
+              {offsetLabel} · {differenceLabel}
+            </p>
+          )}
+        </div>
+
+        {editMode && (
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => onMoveUp(location.id)}
+              disabled={isFirst}
+              aria-label={`Move ${location.city} up`}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-foreground-muted transition-colors duration-150 hover:bg-background hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
+            >
+              <ChevronUp className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onMoveDown(location.id)}
+              disabled={isLast}
+              aria-label={`Move ${location.city} down`}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-foreground-muted transition-colors duration-150 hover:bg-background hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
+            >
+              <ChevronDown className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onRemove(location.id)}
+              aria-label={`Remove ${location.city}`}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-foreground-muted transition-colors duration-150 hover:bg-background hover:text-foreground"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+      </div>
+    </li>
+  );
+}

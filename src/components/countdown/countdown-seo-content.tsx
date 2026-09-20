@@ -49,6 +49,10 @@ export function CountdownSeoContent() {
             <Link href="/pomodoro-timer" className="font-medium text-accent underline underline-offset-4">
               Try the Pomodoro timer
             </Link>
+            . Scheduling across time zones?{" "}
+            <Link href="/world-clock" className="font-medium text-accent underline underline-offset-4">
+              Check the world clock
+            </Link>
             .
           </p>
         </div>

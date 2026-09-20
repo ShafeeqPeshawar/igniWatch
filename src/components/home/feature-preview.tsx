@@ -19,8 +19,8 @@ const categories = [
   {
     icon: Globe2,
     label: "World Clock",
-    description: "Compare time zones across your team.",
-    href: undefined,
+    description: "Live local time across the cities you care about.",
+    href: "/world-clock",
   },
   {
     icon: Focus,
@@ -38,9 +38,9 @@ export function FeaturePreview() {
           What&apos;s coming to igniWatch
         </h2>
         <p className="mt-2 max-w-2xl text-foreground-muted">
-          The stopwatch, countdown timer, and Pomodoro timer are live. The
-          rest are in active development, each getting its own focused,
-          fast, fully accessible page.
+          The stopwatch, countdown timer, Pomodoro timer, and world clock
+          are live. More tools are in active development, each getting its
+          own focused, fast, fully accessible page.
         </p>
 
         <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

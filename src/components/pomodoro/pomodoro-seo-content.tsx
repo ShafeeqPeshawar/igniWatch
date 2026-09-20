@@ -45,6 +45,10 @@ export function PomodoroSeoContent() {
             <Link href="/countdown-timer" className="font-medium text-accent underline underline-offset-4">
               Try the countdown timer
             </Link>
+            . Working with a remote or international team?{" "}
+            <Link href="/world-clock" className="font-medium text-accent underline underline-offset-4">
+              Check the world clock
+            </Link>
             .
           </p>
         </div>

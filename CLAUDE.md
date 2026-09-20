@@ -10,7 +10,7 @@ Full product vision: [docs/PRODUCT.md](docs/PRODUCT.md)
 
 ## Status
 
-Phase 1 ("Foundation & Design System"), Phase 2 ("Stopwatch"), Phase 3 ("Countdown Timer"), and Phase 4 ("Pomodoro Timer") are complete: the Next.js application, the igniWatch design token system, the shell, and production-quality `/stopwatch`, `/countdown-timer`, and `/pomodoro-timer` tools exist. No other tool features (world clock, etc.) are implemented yet — that begins in Phase 5. See [docs/ROADMAP.md](docs/ROADMAP.md).
+Phase 1 ("Foundation & Design System"), Phase 2 ("Stopwatch"), Phase 3 ("Countdown Timer"), Phase 4 ("Pomodoro Timer"), and the World Clock portion of Phase 5 are complete: `/world-clock` has passed human visual review and is checkpointed. The Time Zone Converter (also part of Phase 5) is **not yet implemented** — deferred to a later Phase 5 sub-phase; no `/time-zone-converter` route exists. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Tech stack
 
@@ -46,13 +46,16 @@ src/
     stopwatch/    # /stopwatch UI: display, controls, lap list, shortcuts hint, SEO content
     countdown/    # /countdown-timer UI: display, controls, presets, duration editor, SEO content
     pomodoro/     # /pomodoro-timer UI: display, controls, presets, plan editor, session progress, SEO content
+    world-clock/  # /world-clock UI: app, local hero, location list/row, Add City search, hour-format toggle, SEO content
     audio/        # SoundMenu — shared popover between Countdown and Pomodoro
-  hooks/          # use-stopwatch, use-countdown, use-pomodoro, use-{stopwatch,countdown,pomodoro}-shortcuts, use-focus-view (shared), use-completion-sound
+  hooks/          # use-stopwatch, use-countdown, use-pomodoro, use-world-clock, use-{stopwatch,countdown,pomodoro}-shortcuts, use-focus-view (shared), use-completion-sound
   lib/
     site-config.ts
     timing/       # framework-independent, unit-tested domain logic: stopwatch.ts, countdown.ts, pomodoro.ts, format.ts, clock-store.ts (shared)
     audio/        # Web Audio completion-sound synthesis (no assets, no dependency on lib/timing)
     dom/          # isTypingTarget — shared by all three shortcut hooks
+    timezone/     # city directory, Intl-based formatting/DST utilities, saved-location domain model — backs /world-clock
+    storage/      # minimal safe-localStorage wrapper, used by use-world-clock.ts (other tools keep their existing inline approach)
 ```
 
 ## Where things live
