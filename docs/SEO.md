@@ -97,7 +97,19 @@ Same treatment as the other three tools:
 - Restrained supporting content (`WorldClockSeoContent`), the same short shape from the start: a brief intro, two `<dt>/<dd>` pairs, a one-line "Useful for" list.
 - **Reciprocal internal linking**: `/stopwatch`'s, `/countdown-timer`'s, and `/pomodoro-timer`'s supporting content each gained one link to `/world-clock`; `/world-clock`'s content links back to all three.
 - Navigation updated: the header/mobile nav's "World Clock" placeholder (`available: false`) became a real link; the homepage's feature-preview "World Clock" card became a real link too. With all four `primaryNav` entries now real routes, the "disabled nav item with a Soon badge" rendering branch in `SiteHeader`/`MobileNav` was removed as genuinely dead code (confirmed by TypeScript's own narrowing, not a stylistic call) — see [ARCHITECTURE.md](ARCHITECTURE.md).
-- No structured data, no city-specific doorway routes (`/current-time-in-tokyo`, `/time-in-london`, etc.) — see the URL-structure note above; no `/time-zone-converter` yet, deferred per [ROADMAP.md](ROADMAP.md).
+- No structured data, no city-specific doorway routes (`/current-time-in-tokyo`, `/time-in-london`, etc.) — see the URL-structure note above.
+
+## Phase 5 status: `/time-zone-converter`
+
+Same treatment as the other four tools:
+
+- Page-specific title ("Time Zone Converter · igniWatch"), meta description, canonical URL (`alternates.canonical: "/time-zone-converter"`), Open Graph/Twitter metadata — natural phrasing ("convert a date and time," "daylight-saving-time handling") without stuffing.
+- Added to `sitemap.ts` (priority 0.9, `changeFrequency: "monthly"`, same tier as the other four tools).
+- Single `h1`, the plain product label ("Time Zone Converter") — same "visible label ≠ SEO phrasing" split as every other tool.
+- Restrained supporting content (`ConverterSeoContent`), the same short shape from the start: a brief intro, two `<dt>/<dd>` pairs, a one-line "Useful for" list.
+- **Reciprocal internal linking**: `/world-clock`'s, `/stopwatch`'s, `/countdown-timer`'s, and `/pomodoro-timer`'s supporting content each gained a link to `/time-zone-converter`; the converter's content links back to World Clock.
+- **No primary-navigation item this phase** — a deliberate product decision, not an SEO gap: the route is fully indexable and linked from the sitemap, the homepage feature grid, and every other tool's supporting content regardless of whether it sits in the header. See [ROADMAP.md](ROADMAP.md).
+- No structured data, no city-pair doorway routes (`/london-to-new-york-time` etc.) — never considered, per the explicit instruction against mass-generating them.
 
 Later tool pages arrive with their respective feature phases, per the "no thin pages" rule above.
 

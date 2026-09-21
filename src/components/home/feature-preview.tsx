@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Focus, Globe2, Hourglass, Timer } from "lucide-react";
+import { ArrowLeftRight, Focus, Globe2, Hourglass, Timer } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Container } from "@/components/ui/container";
 
@@ -28,6 +28,12 @@ const categories = [
     description: "Structured focus and break cycles, done right.",
     href: "/pomodoro-timer",
   },
+  {
+    icon: ArrowLeftRight,
+    label: "Time Zone Converter",
+    description: "Convert a date and time between cities, DST included.",
+    href: "/time-zone-converter",
+  },
 ] as const;
 
 export function FeaturePreview() {
@@ -38,9 +44,10 @@ export function FeaturePreview() {
           What&apos;s coming to igniWatch
         </h2>
         <p className="mt-2 max-w-2xl text-foreground-muted">
-          The stopwatch, countdown timer, Pomodoro timer, and world clock
-          are live. More tools are in active development, each getting its
-          own focused, fast, fully accessible page.
+          The stopwatch, countdown timer, Pomodoro timer, world clock, and
+          time zone converter are live. More tools are in active
+          development, each getting its own focused, fast, fully
+          accessible page.
         </p>
 
         <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

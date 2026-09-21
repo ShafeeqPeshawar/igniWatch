@@ -73,7 +73,7 @@ This file tracks feature-level scope and status as phases land. Update the statu
 | Browser notifications | Not built — deferred, see [ROADMAP.md](ROADMAP.md) Phase 7 |
 | Persistent statistics/history | Not built — outside the Phase 4 brief actually given |
 
-## Phase 5 — World Clock (complete) / Time Zone Converter (not yet implemented)
+## Phase 5 — World Clock (complete) / Time Zone Converter (complete)
 
 | Feature | Status |
 |---|---|
@@ -93,9 +93,27 @@ This file tracks feature-level scope and status as phases land. Update the statu
 | 12-hour/24-hour format toggle (locale default, persisted override) | Done |
 | Persistence (saved locations, hour format); Local zone and UI/dialog state never persisted | Done |
 | Navigation, homepage, sitemap, reciprocal internal links | Done |
-| `/time-zone-converter` route | Not yet implemented — a separate, later Phase 5 sub-phase, see [ROADMAP.md](ROADMAP.md) |
+| Wall-time resolution engine (`lib/timezone/wall-time.ts`) — exact/ambiguous/nonexistent/invalid, supported years 2000–2100 | Done — unit tested, including real verified DST ambiguity/nonexistence cases, a 30-minute non-standard transition (Australia/Lord_Howe), and a 24-hour date-line jump (Pacific/Apia) |
+| Converter target/source domain models (`converter-target.ts`, `converter-source.ts`) | Done — unit tested; deliberately not a reuse of World Clock's `SavedLocation` (smaller max, no example-seeding) |
+| `/time-zone-converter` route with SEO content | Done — passed human visual/interaction review on desktop and mobile |
+| Source selection (Local default, truthful label; change to any directory city; return to Local) | Done |
+| Up to 5 targets — add/remove/reorder, duplicate detection, limit clearly communicated | Done — deliberately smaller than World Clock's 12 |
+| First-visit example targets (New York/Dubai/Tokyo, filtered against the source zone); intentionally-empty list stays empty on reload | Done |
+| Date input (native, bounded to 2000–2100) with Today/Tomorrow quick actions computed in the source zone's calendar | Done |
+| Time input (custom hour/minute fields respecting the 12/24-hour preference, no seconds) with a Now action | Done |
+| Default time on first load: current source-zone time rounded up to the next 5-minute boundary, with correct midnight/date rollover | Done — unit tested (`lib/timezone/default-wall-time.ts`) |
+| Live, input-gated conversion (no Convert button; no stale result shown during incomplete/mid-edit input) | Done |
+| Ambiguous-time UI — both verified occurrences shown with numeric UTC offsets, no abbreviations, no pre-selected default, choice cleared automatically on any source/date/time change | Done |
+| Nonexistent-time UI — plain-language explanation generated from the engine's real transition data, "Use next valid time" correction | Done |
+| Result list (destination, converted time/date, Previous/Same/Next day relative to the *source* date, offset difference) | Done — visually related to World Clock's divided list, reworked for a task-oriented result |
+| Shared 12/24-hour preference with World Clock (same storage key, not a second one) | Done |
+| Persistence (source, targets); arbitrary date/time and ambiguity choice deliberately never persisted | Done |
+| Reciprocal internal links (World Clock and the other three tools ↔ Converter), homepage card, sitemap entry | Done |
+| Primary navigation item | Deliberately not added this phase — reachable via reciprocal links, homepage, and sitemap; see [ROADMAP.md](ROADMAP.md) |
 | Day/night indication | Deferred — a simplistic fixed-hour heuristic was considered and rejected as potentially misleading about sunrise/sunset accuracy it doesn't have; may be revisited with a genuinely accurate approach later |
 | Analog clock face | Deferred to Phase 6, per existing scope boundary |
+| URL/query-parameter sharing of a conversion | Deferred — not part of the MVP brief |
+| Swap (source ↔ a target) | Deferred — ambiguous with multiple targets; not part of the MVP brief |
 
 ## Phase 6 — Design system expansion
 

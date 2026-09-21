@@ -40,6 +40,14 @@ export function WorldClockSeoContent() {
           </div>
 
           <p className="mt-8 text-sm text-foreground-muted">
+            Need to convert a future date and time instead of checking the current one?{" "}
+            <Link href="/time-zone-converter" className="font-medium text-accent underline underline-offset-4">
+              Use the time zone converter
+            </Link>
+            .
+          </p>
+
+          <p className="mt-4 text-sm text-foreground-muted">
             Need to time or schedule something instead?{" "}
             <Link href="/stopwatch" className="font-medium text-accent underline underline-offset-4">
               Try the stopwatch

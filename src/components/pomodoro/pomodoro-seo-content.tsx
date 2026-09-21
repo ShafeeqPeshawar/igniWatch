@@ -48,6 +48,10 @@ export function PomodoroSeoContent() {
             . Working with a remote or international team?{" "}
             <Link href="/world-clock" className="font-medium text-accent underline underline-offset-4">
               Check the world clock
+            </Link>{" "}
+            or{" "}
+            <Link href="/time-zone-converter" className="font-medium text-accent underline underline-offset-4">
+              convert a specific time
             </Link>
             .
           </p>

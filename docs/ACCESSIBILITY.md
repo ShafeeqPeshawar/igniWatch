@@ -72,6 +72,16 @@ New interaction patterns established building `/stopwatch` (`src/components/stop
 - **Yesterday/Tomorrow is a text label, not a colour.** It only appears when the calendar-date relationship is genuinely not "today," and reads as plain text next to the date — consistent with the countdown urgency cue and Pomodoro's phase-state signaling elsewhere in this document.
 - **The Local hero's truthful zone label doubles as an accessibility improvement, not just a factual one** — a screen reader user hears "Europe / London," not a fabricated city name the browser never actually confirmed.
 
+## Phase 5 status: the Time Zone Converter
+
+`/time-zone-converter` (`src/components/converter/`) reuses World Clock's discrete-announcement, non-colour-only, and keyboard-first patterns directly; what's new is a genuine radio choice and a merged custom input:
+
+- **The ambiguous-occurrence choice is a real `role="radiogroup"`.** Each candidate is a `role="radio"` button with `aria-checked` reflecting the actual selection state (`null` — nothing selected — until the user picks one, matching the domain layer's own refusal to guess); the visual radio-dot indicator is `aria-hidden`, so the accessible state comes entirely from `aria-checked`, never from color or shape alone.
+- **The merged hour/minute control keeps individually labelled fields even though only one visible "Time" label remains.** `TimeInput`'s per-field `<label>`s became `sr-only` rather than being removed — a screen reader still hears "Hour," "Minute" on each field; only the sighted, visible-label redundancy was removed.
+- **Neither DST notice relies on color to convey its meaning.** Both the ambiguous and nonexistent panels communicate entirely through text (the explanation, the occurrence/label, the numeric offset) and a neutral icon — no red, no alarm styling, so removing color entirely changes nothing about what either state communicates.
+- **"Use next valid time" is a plain, always-visible button**, not a toast or an auto-applied correction — the user explicitly triggers the date/time change and gets a discrete `role="status"` announcement ("Adjusted to the next valid time") afterward, consistent with the rest of the app's discrete-announcement-only rule.
+- **`LocationSearchDialog`** (the generalized combobox dialog backing both the source picker and the target picker) reuses World Clock's `AddCitySearch` accessibility pattern exactly — `role="combobox"`/`aria-expanded`/`aria-controls`/`aria-activedescendant`, a real `listbox`/`option` structure, `aria-modal="true"` with focus trapped via the same tested `getFocusWrapTarget`, and focus returned to the triggering button (Change / Add Location) on close.
+
 ## Verification
 
 Automated tooling (axe, Lighthouse) and manual keyboard/screen-reader passes are not yet run as part of an automated check — there's no CI yet to run them in. Until then, treat each phase's accessibility claims as implemented-per-the-standard-above but not independently verified, and spot-check manually (Tab through the page, toggle the theme, resize to mobile width) before relying on them.
