@@ -122,7 +122,7 @@ This file tracks feature-level scope and status as phases land. Update the statu
 | Timepiece hand-angle geometry (`lib/timing/angle.ts`, `analog-stopwatch.ts`, `clock-hands.ts`) | Done — unit tested, Phase 6B |
 | Precision face SVG foundation (`components/analog/`) | Done — Phase 6B |
 | Analog stopwatch face, wired into `/stopwatch` as a Digital/Analog mode | Done — human-reviewed and approved, Phase 6C checkpoint closed |
-| Analog clock face (World Clock) | Planned — Phase 6D |
+| Analog clock face (World Clock, Local hero only) | Done — Phase 6D2/6D3/6D4 checkpoint closed; human-visually-approved and human-verified hydration-safe in a real browser (persisted display mode, saved locations, hour format all restore correctly after a full reload); saved-city rows remain digital, unmodified |
 | Additional faces (Minimal, Classic) / accent colours | Planned — Phase 6E |
 | Movable, resizable, lockable widgets | Planned — Phase 6F |
 

@@ -91,6 +91,10 @@ New interaction patterns established building `/stopwatch` (`src/components/stop
 - **Keyboard shortcuts (Space/L/R) are unaffected.** The mode toggle is a pair of plain `<button>`s, not a text/typing target, so `useStopwatchShortcuts`' existing `isTypingTarget` guard already leaves it alone with no changes needed to that hook.
 - **`:focus-visible` is unmodified** — the toggle's buttons use no custom focus styling, relying on the sitewide global focus-ring rule like every other control in the app.
 
+## Phase 6D status: Analog World Clock Local hero (complete, human-reviewed and approved; checkpoint closed)
+
+Same contract as the Analog Stopwatch, applied to `PrecisionAnalogClock`/`AnalogLocalClock`: the root `<svg>` is `aria-hidden="true"`, no individual tick/numeral/hand is exposed to assistive technology, and the digital companion (`formatZoneTime(..., withSeconds: true)`, plain visible text) is the accessible source of Local time whenever Analog is selected — exactly mirroring the Stopwatch's own "digital companion is the accessible source of truth" pattern. `LocalHeroModeToggle` reuses the identical `role="group"`/`aria-pressed` pattern as `DisplayModeToggle` and `HourFormatToggle`; switching it produces no announcement (a presentation choice, not a discrete World Clock action — locations added/removed/reordered and hour-format changes already have their own `role="status"` announcements, unaffected by this toggle). Saved-city rows, `AddCitySearch`'s combobox/focus-trap behavior, and every other existing World Clock accessibility pattern are untouched.
+
 ## Verification
 
 Automated tooling (axe, Lighthouse) and manual keyboard/screen-reader passes are not yet run as part of an automated check — there's no CI yet to run them in. Until then, treat each phase's accessibility claims as implemented-per-the-standard-above but not independently verified, and spot-check manually (Tab through the page, toggle the theme, resize to mobile width) before relying on them.

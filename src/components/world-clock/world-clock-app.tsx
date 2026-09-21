@@ -3,7 +3,10 @@
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { useWorldClock } from "@/hooks/use-world-clock";
+import { useWorldClockDisplayMode } from "@/hooks/use-world-clock-display-mode";
 import { LocalClockHero } from "./local-clock-hero";
+import { AnalogLocalClock } from "./analog-local-clock";
+import { LocalHeroModeToggle } from "./local-hero-mode-toggle";
 import { LocationList } from "./location-list";
 import { HourFormatToggle } from "./hour-format-toggle";
 import { AddCitySearch } from "./add-city-search";
@@ -15,6 +18,7 @@ const ADD_CITY_TRIGGER_ID = "add-city-trigger";
 // by the route, not here) — see docs/UI-UX.md.
 export function WorldClockApp() {
   const worldClock = useWorldClock();
+  const displayMode = useWorldClockDisplayMode();
   const [editMode, setEditMode] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
 
@@ -31,7 +35,11 @@ export function WorldClockApp() {
       <h1 className="text-sm font-medium uppercase tracking-wide text-accent">World Clock</h1>
 
       <div className="mt-7 w-full">
-        <LocalClockHero now={worldClock.now} timeZone={worldClock.localTimeZone} hourFormat={worldClock.hourFormat} />
+        {displayMode.mode === "analog" ? (
+          <AnalogLocalClock timeZone={worldClock.localTimeZone} hourFormat={worldClock.hourFormat} />
+        ) : (
+          <LocalClockHero now={worldClock.now} timeZone={worldClock.localTimeZone} hourFormat={worldClock.hourFormat} />
+        )}
       </div>
 
       <div className="mt-8 flex w-full flex-wrap items-center justify-between gap-3">
@@ -54,8 +62,16 @@ export function WorldClockApp() {
           Add City
         </button>
 
-        <div className="flex items-center gap-2">
-          <HourFormatToggle value={worldClock.hourFormat} onChange={worldClock.setHourFormat} />
+        {/* The two display controls (mode, hour format) share a tighter
+            gap-2, grouped in their own flex row; Edit sits in the outer
+            row's slightly larger gap-3 — a subtle structural separation
+            (human review, 6D4: Edit read as a third display-setting
+            group) without a divider line, heading, or settings panel. */}
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2">
+            <LocalHeroModeToggle mode={displayMode.mode} onChange={displayMode.setMode} />
+            <HourFormatToggle value={worldClock.hourFormat} onChange={worldClock.setHourFormat} />
+          </div>
           {worldClock.locations.length > 0 && (
             <button
               type="button"

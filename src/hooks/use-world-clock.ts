@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
 import {
   addLocation,
   moveLocationDown,
   moveLocationUp,
   removeLocation,
+  resolveExampleLocations,
   resolveInitialLocations,
   serializeLocations,
   type AddLocationResult,
@@ -27,17 +28,109 @@ function generateLocationId(): string {
   return `loc-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-// Distinguishes "nothing stored yet" (seed the approved examples) from "a
-// value is stored" (respected exactly, including a deliberately empty
-// list) — see resolveInitialLocations in lib/timezone/saved-location.ts.
-// The browser's actual local zone is used for the first-visit filter, but
-// is never itself persisted (see readLocalTimeZone below).
-function readInitialLocations(): SavedLocation[] {
-  return resolveInitialLocations(safeGetItem(LOCATIONS_STORAGE_KEY), resolveLocalTimeZone(), generateLocationId);
+/**
+ * **Phase 6D4.1 hydration fix.** `locations` and `hourFormat` previously
+ * read `localStorage` synchronously in a `useState` initializer — the
+ * exact pattern that caused the Stopwatch's own empirically-confirmed
+ * hydration failure (Phase 6D3.1) — and this one was independently
+ * confirmed to fire for real on `/world-clock`: a visitor whose stored
+ * location list had diverged from the server's null-triggered example
+ * seed produced a different `LocationRow` count between server and
+ * client, and React reported a hard hydration error, not a flash.
+ *
+ * Both preferences are now modeled as tiny external stores, consumed via
+ * `useSyncExternalStore` — the same primitive `use-stopwatch-display-
+ * mode.ts`/`use-world-clock-display-mode.ts` already use, and the pattern
+ * this project's `react-hooks/set-state-in-effect` lint rule steers
+ * toward for "state that can only be known on the client" over a mount
+ * effect that calls `setState`.
+ *
+ * The one genuine complication `locations` adds over a simple two-value
+ * toggle: its own "default" (the first-visit example set) is *not*
+ * itself environment-independent — `resolveExampleLocations` excludes
+ * whichever example shares the visitor's detected Local zone, and
+ * `resolveLocalTimeZone()` can legitimately differ between the server's
+ * runtime and a real visitor's browser. So the deterministic SSR/first-
+ * render snapshot below (`DEFAULT_LOCATIONS`) is computed once, at module
+ * load, with a fixed, inert placeholder zone (`"UTC"`, which never
+ * matches any of the three example cities, so nothing gets excluded) and
+ * fixed, non-random ids — genuinely identical on every environment and
+ * every call, which `useSyncExternalStore` requires of `getServerSnapshot`.
+ * The *real*, zone-aware exclusion only ever runs in the post-mount
+ * restore step below, exactly mirroring how the real stored preference
+ * itself only restores post-mount. Likewise, `hourFormat`'s real default
+ * (`resolveDefaultHourFormat`, based on the browser/OS locale) is
+ * environment-dependent for the identical reason — confirmed empirically
+ * in this session's own Node runtime returning a different `hour12` value
+ * than a typical browser default would — so its deterministic snapshot
+ * uses a fixed literal (`"24"`) instead, with the real locale-based
+ * default restored the same way, post-mount, only when nothing is stored.
+ *
+ * Restoration only ever *reads* — neither store's `getSnapshot` calls
+ * `safeSetItem` — so a user's real stored locations/hour-format can never
+ * be silently overwritten by the deterministic default during
+ * restoration. Only explicit mutations (`addCity`/`removeCity`/
+ * `moveCityUp`/`moveCityDown`/`setHourFormat`) ever write to storage —
+ * there is no longer an unconditional "persist on every state change"
+ * effect, which is what made the old pattern actively dangerous here (an
+ * effect keyed on `[locations]` fires on the very first commit too,
+ * meaning it would have written the deterministic default over a user's
+ * real stored locations the instant the page mounted, before restoration
+ * even had a chance to run — a real data-loss risk this design avoids by
+ * construction, not by care at each call site).
+ */
+let seedIdCounter = 0;
+const DEFAULT_LOCATIONS: SavedLocation[] = resolveExampleLocations("UTC", () => `seed-${seedIdCounter++}`);
+const DEFAULT_HOUR_FORMAT: HourFormat = "24";
+
+let cachedLocations: SavedLocation[] | null = null;
+const locationListeners = new Set<() => void>();
+
+function getLocationsSnapshot(): SavedLocation[] {
+  if (cachedLocations === null) {
+    cachedLocations = resolveInitialLocations(safeGetItem(LOCATIONS_STORAGE_KEY), resolveLocalTimeZone(), generateLocationId);
+  }
+  return cachedLocations;
 }
 
-function readInitialHourFormat(): HourFormat {
-  return resolveStoredHourFormat(safeGetItem(HOUR_FORMAT_STORAGE_KEY));
+function getLocationsServerSnapshot(): SavedLocation[] {
+  return DEFAULT_LOCATIONS;
+}
+
+function subscribeLocations(listener: () => void): () => void {
+  locationListeners.add(listener);
+  return () => locationListeners.delete(listener);
+}
+
+function commitLocations(next: SavedLocation[]): void {
+  cachedLocations = next;
+  safeSetItem(LOCATIONS_STORAGE_KEY, serializeLocations(next));
+  locationListeners.forEach((listener) => listener());
+}
+
+let cachedHourFormat: HourFormat | null = null;
+const hourFormatListeners = new Set<() => void>();
+
+function getHourFormatSnapshot(): HourFormat {
+  if (cachedHourFormat === null) {
+    cachedHourFormat = resolveStoredHourFormat(safeGetItem(HOUR_FORMAT_STORAGE_KEY));
+  }
+  return cachedHourFormat;
+}
+
+function getHourFormatServerSnapshot(): HourFormat {
+  return DEFAULT_HOUR_FORMAT;
+}
+
+function subscribeHourFormat(listener: () => void): () => void {
+  hourFormatListeners.add(listener);
+  return () => hourFormatListeners.delete(listener);
+}
+
+function commitHourFormat(next: HourFormat): void {
+  cachedHourFormat = next;
+  safeSetItem(HOUR_FORMAT_STORAGE_KEY, next);
+  hourFormatListeners.forEach((listener) => listener());
 }
 
 /**
@@ -57,23 +150,15 @@ export function useWorldClock() {
   const now = useSyncExternalStore(wallClockStore.subscribe, wallClockStore.getSnapshot, serverClockSnapshot);
   const localTimeZone = resolveLocalTimeZone();
 
-  const [locations, setLocations] = useState<SavedLocation[]>(readInitialLocations);
-  const [hourFormat, setHourFormatState] = useState<HourFormat>(readInitialHourFormat);
+  const locations = useSyncExternalStore(subscribeLocations, getLocationsSnapshot, getLocationsServerSnapshot);
+  const hourFormat = useSyncExternalStore(subscribeHourFormat, getHourFormatSnapshot, getHourFormatServerSnapshot);
   const [announcement, setAnnouncement] = useState("");
-
-  useEffect(() => {
-    safeSetItem(LOCATIONS_STORAGE_KEY, serializeLocations(locations));
-  }, [locations]);
-
-  useEffect(() => {
-    safeSetItem(HOUR_FORMAT_STORAGE_KEY, hourFormat);
-  }, [hourFormat]);
 
   const addCity = useCallback(
     (entry: CityEntry): AddLocationResult => {
       const result = addLocation(locations, entry, generateLocationId());
       if (result.ok) {
-        setLocations(result.locations);
+        commitLocations(result.locations);
         setAnnouncement(`${entry.city} added`);
       }
       return result;
@@ -84,7 +169,7 @@ export function useWorldClock() {
   const removeCity = useCallback(
     (id: string) => {
       const target = locations.find((location) => location.id === id);
-      setLocations((current) => removeLocation(current, id));
+      commitLocations(removeLocation(locations, id));
       if (target) setAnnouncement(`${target.city} removed`);
     },
     [locations],
@@ -93,7 +178,7 @@ export function useWorldClock() {
   const moveCityUp = useCallback(
     (id: string) => {
       const target = locations.find((location) => location.id === id);
-      setLocations((current) => moveLocationUp(current, id));
+      commitLocations(moveLocationUp(locations, id));
       if (target) setAnnouncement(`${target.city} moved up`);
     },
     [locations],
@@ -102,14 +187,14 @@ export function useWorldClock() {
   const moveCityDown = useCallback(
     (id: string) => {
       const target = locations.find((location) => location.id === id);
-      setLocations((current) => moveLocationDown(current, id));
+      commitLocations(moveLocationDown(locations, id));
       if (target) setAnnouncement(`${target.city} moved down`);
     },
     [locations],
   );
 
   const setHourFormat = useCallback((format: HourFormat) => {
-    setHourFormatState(format);
+    commitHourFormat(format);
     setAnnouncement(format === "12" ? "12-hour format selected" : "24-hour format selected");
   }, []);
 
