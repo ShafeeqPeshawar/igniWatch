@@ -1,10 +1,13 @@
 import { formatDurationForAnnouncement, formatStopwatchTime } from "@/lib/timing/format";
+import { PrecisionAnalogStopwatch } from "@/components/analog/precision-analog-stopwatch";
+import type { StopwatchDisplayMode } from "@/hooks/use-stopwatch-display-mode";
 
 const SWEEP_RADIUS = 92;
 const SWEEP_CIRCUMFERENCE = 2 * Math.PI * SWEEP_RADIUS;
 
 type StopwatchDisplayProps = {
   elapsedMs: number;
+  mode?: StopwatchDisplayMode;
   size?: "default" | "focus";
 };
 
@@ -23,7 +26,11 @@ type StopwatchDisplayProps = {
 // (a locale/font change, an hours digit appearing). `width: fit-content`
 // also inherently clamps to the available space in the container, so this
 // never overflows its parent even at the largest text/padding combination.
-export function StopwatchDisplay({ elapsedMs, size = "default" }: StopwatchDisplayProps) {
+export function StopwatchDisplay({ elapsedMs, mode = "digital", size = "default" }: StopwatchDisplayProps) {
+  if (mode === "analog") {
+    return <AnalogStopwatchDisplay elapsedMs={elapsedMs} size={size} />;
+  }
+
   const sweepFraction = (elapsedMs % 60_000) / 60_000;
   const dashOffset = SWEEP_CIRCUMFERENCE * (1 - sweepFraction);
 
@@ -61,6 +68,53 @@ export function StopwatchDisplay({ elapsedMs, size = "default" }: StopwatchDispl
 
       <p
         className={`relative whitespace-nowrap font-display tabular-nums text-foreground ${textSizeClasses}`}
+        aria-label={formatDurationForAnnouncement(elapsedMs)}
+      >
+        {formatStopwatchTime(elapsedMs)}
+      </p>
+    </div>
+  );
+}
+
+// Mobile (below `sm`) is deliberately unchanged from the first review —
+// only the desktop (`sm`+) tier grew modestly, per the human-review
+// request to make the dial "slightly more visually prominent on desktop"
+// without touching the already-safe ~375px sizing.
+const ANALOG_DIAL_SIZE_CLASSES: Record<"default" | "focus", string> = {
+  default: "w-64 sm:w-80",
+  focus: "w-80 sm:w-96 lg:w-[28rem]",
+};
+
+// The Precision face is the visual hero in Analog mode; the digital
+// reading sits underneath as its precision companion — never the other
+// way around, and never a disconnected card (docs/UI-UX.md). It reuses
+// the exact same formatters as Digital mode's own hero text
+// (formatStopwatchTime/formatDurationForAnnouncement) rather than a
+// second implementation, and is the accessible source of truth for
+// elapsed time here, since the dial itself is `aria-hidden`
+// (docs/ACCESSIBILITY.md). The 30-minute subdial is cyclic by design —
+// this companion is what makes ">30 minutes"/">60 minutes" unambiguous
+// (see PrecisionAnalogStopwatch and docs/ARCHITECTURE.md).
+//
+// Deliberately `font-mono`, not `font-display` (Geist Mono), unlike every
+// other digit display in the app: human review flagged the rendered
+// companion as reading italic/handwritten even after a weight/tracking
+// pass, so — per that direct instruction — this one element uses
+// Tailwind's own default system-monospace stack instead (globals.css
+// never overrides `--font-mono`, only `--font-sans`/`--font-display`, so
+// this resolves to the browser's ui-monospace/SFMono-Regular/Menlo/
+// Consolas stack with no new dependency and no change to Digital mode's
+// hero digits or any other tool's typography).
+function AnalogStopwatchDisplay({ elapsedMs, size }: { elapsedMs: number; size: "default" | "focus" }) {
+  const companionTextClasses = size === "focus" ? "text-2xl sm:text-3xl" : "text-xl sm:text-2xl";
+
+  return (
+    <div className="flex flex-col items-center">
+      <div className={`aspect-square ${ANALOG_DIAL_SIZE_CLASSES[size]}`}>
+        <PrecisionAnalogStopwatch elapsedMs={elapsedMs} />
+      </div>
+      <p
+        className={`mt-4 whitespace-nowrap font-mono font-medium tabular-nums tracking-tight text-foreground ${companionTextClasses}`}
         aria-label={formatDurationForAnnouncement(elapsedMs)}
       >
         {formatStopwatchTime(elapsedMs)}

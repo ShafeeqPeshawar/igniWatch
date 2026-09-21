@@ -32,7 +32,7 @@ This file tracks feature-level scope and status as phases land. Update the statu
 | Focus view (Fullscreen API + in-page fallback) | Done — keyboard focus trap and restoration for the fallback path fixed in the refinement pass, see [ACCESSIBILITY.md](ACCESSIBILITY.md) |
 | Ring/digit composition refined (no mobile overlap) | Done — see [UI-UX.md](UI-UX.md) |
 | Supporting content reduced to essentials | Done — see [SEO.md](SEO.md) |
-| Analog stopwatch face | Not built — deferred to Phase 6 per [ROADMAP.md](ROADMAP.md) |
+| Analog stopwatch face | Done — Phase 6B/6C (Digital/Analog mode toggle, "Precision" face); human-reviewed and approved across three refinement rounds; see [ROADMAP.md](ROADMAP.md) |
 
 ## Phase 3 — Countdown Timer (complete)
 
@@ -115,13 +115,16 @@ This file tracks feature-level scope and status as phases land. Update the statu
 | URL/query-parameter sharing of a conversion | Deferred — not part of the MVP brief |
 | Swap (source ↔ a target) | Deferred — ambiguous with multiple targets; not part of the MVP brief |
 
-## Phase 6 — Design system expansion
+## Phase 6 — Design system expansion (in progress)
 
 | Feature | Status |
 |---|---|
-| Analog stopwatch/clock faces | Planned |
-| Additional themes / accent colours | Planned |
-| Movable, resizable, lockable widgets | Planned |
+| Timepiece hand-angle geometry (`lib/timing/angle.ts`, `analog-stopwatch.ts`, `clock-hands.ts`) | Done — unit tested, Phase 6B |
+| Precision face SVG foundation (`components/analog/`) | Done — Phase 6B |
+| Analog stopwatch face, wired into `/stopwatch` as a Digital/Analog mode | Done — human-reviewed and approved, Phase 6C checkpoint closed |
+| Analog clock face (World Clock) | Planned — Phase 6D |
+| Additional faces (Minimal, Classic) / accent colours | Planned — Phase 6E |
+| Movable, resizable, lockable widgets | Planned — Phase 6F |
 
 ## Phase 7 — Reminders & Alarms
 

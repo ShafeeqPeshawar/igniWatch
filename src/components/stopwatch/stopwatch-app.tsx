@@ -4,15 +4,18 @@ import { useRef, useState } from "react";
 import { Maximize2, Minimize2 } from "lucide-react";
 import { useStopwatch } from "@/hooks/use-stopwatch";
 import { useStopwatchShortcuts } from "@/hooks/use-stopwatch-shortcuts";
+import { useStopwatchDisplayMode } from "@/hooks/use-stopwatch-display-mode";
 import { useFocusView } from "@/hooks/use-focus-view";
 import { formatDurationForAnnouncement } from "@/lib/timing/format";
 import { StopwatchDisplay } from "./stopwatch-display";
 import { StopwatchControls } from "./stopwatch-controls";
 import { LapList } from "./lap-list";
 import { ShortcutsHint } from "./shortcuts-hint";
+import { DisplayModeToggle } from "./display-mode-toggle";
 
 export function StopwatchApp() {
   const stopwatch = useStopwatch();
+  const displayMode = useStopwatchDisplayMode();
   const containerRef = useRef<HTMLDivElement>(null);
   const focusView = useFocusView(containerRef);
 
@@ -48,7 +51,17 @@ export function StopwatchApp() {
         Stopwatch
       </h1>
 
-      <StopwatchDisplay elapsedMs={stopwatch.elapsedMs} size={focusView.isFocusView ? "focus" : "default"} />
+      {!focusView.isFocusView && (
+        <div className="mt-4">
+          <DisplayModeToggle mode={displayMode.mode} onChange={displayMode.setMode} />
+        </div>
+      )}
+
+      <StopwatchDisplay
+        elapsedMs={stopwatch.elapsedMs}
+        mode={displayMode.mode}
+        size={focusView.isFocusView ? "focus" : "default"}
+      />
 
       <StopwatchControls
         status={stopwatch.status}

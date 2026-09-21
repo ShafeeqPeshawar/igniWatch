@@ -10,7 +10,7 @@ Full product vision: [docs/PRODUCT.md](docs/PRODUCT.md)
 
 ## Status
 
-Phase 1 ("Foundation & Design System"), Phase 2 ("Stopwatch"), Phase 3 ("Countdown Timer"), Phase 4 ("Pomodoro Timer"), and Phase 5 ("World Clock" and "Time Zone Converter") are complete: `/world-clock` and `/time-zone-converter` have both passed human visual/interaction review and are checkpointed. No other tool features are implemented yet — Phase 6 is next. See [docs/ROADMAP.md](docs/ROADMAP.md).
+Phase 1 ("Foundation & Design System"), Phase 2 ("Stopwatch"), Phase 3 ("Countdown Timer"), Phase 4 ("Pomodoro Timer"), and Phase 5 ("World Clock" and "Time Zone Converter") are complete: `/world-clock` and `/time-zone-converter` have both passed human visual/interaction review and are checkpointed. Phase 6 ("Design system expansion") is in progress: the Phase 6B/6C analog-stopwatch checkpoint is complete — `/stopwatch` now has a Digital/Analog display-mode toggle (Digital remains the default) backed by the Precision face, both modes sharing one stopwatch timing engine, and this has passed human visual review across three refinement rounds. Phase 6D (World Clock analog), 6E (additional faces/accents), and 6F (Focus-workspace movement/resize/lock) remain not started. `/world-clock` is unchanged from the Phase 5 checkpoint. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Tech stack
 
@@ -43,16 +43,17 @@ src/
     theme/        # theme provider, toggle, no-flash script
     layout/       # SiteHeader, SiteFooter, MobileNav
     home/         # Phase 1 shell-only sections: Hero, FeaturePreview, ClockPreview
-    stopwatch/    # /stopwatch UI: display, controls, lap list, shortcuts hint, SEO content
+    stopwatch/    # /stopwatch UI: display (Digital/Analog), display-mode toggle, controls, lap list, shortcuts hint, SEO content
     countdown/    # /countdown-timer UI: display, controls, presets, duration editor, SEO content
     pomodoro/     # /pomodoro-timer UI: display, controls, presets, plan editor, session progress, SEO content
     world-clock/  # /world-clock UI: app, local hero, location list/row, Add City search, hour-format toggle, SEO content
     converter/    # /time-zone-converter UI: app, source panel, time input, location search dialog, ambiguous/nonexistent notices, result list/row, SEO content
     audio/        # SoundMenu — shared popover between Countdown and Pomodoro
-  hooks/          # use-stopwatch, use-countdown, use-pomodoro, use-world-clock, use-time-zone-converter, use-{stopwatch,countdown,pomodoro}-shortcuts, use-focus-view (shared), use-completion-sound
+    analog/       # Precision-face SVG primitives (dial, hand) + the assembled analog stopwatch face — wired into /stopwatch's Analog mode (Phase 6C), human-reviewed and approved
+  hooks/          # use-stopwatch, use-countdown, use-pomodoro, use-world-clock, use-time-zone-converter, use-stopwatch-display-mode, use-{stopwatch,countdown,pomodoro}-shortcuts, use-focus-view (shared), use-completion-sound
   lib/
     site-config.ts
-    timing/       # framework-independent, unit-tested domain logic: stopwatch.ts, countdown.ts, pomodoro.ts, format.ts, clock-store.ts (shared)
+    timing/       # framework-independent, unit-tested domain logic: stopwatch.ts, countdown.ts, pomodoro.ts, format.ts, clock-store.ts (shared), angle.ts, analog-stopwatch.ts, clock-hands.ts (Phase 6B hand-angle geometry, now driving /stopwatch's Analog mode)
     audio/        # Web Audio completion-sound synthesis (no assets, no dependency on lib/timing)
     dom/          # isTypingTarget — shared by all three shortcut hooks
     timezone/     # city directory, Intl-based formatting/DST utilities, saved-location domain model (backs /world-clock); wall-time.ts, converter-target.ts, converter-source.ts, default-wall-time.ts (backs /time-zone-converter)
