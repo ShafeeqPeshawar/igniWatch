@@ -100,15 +100,31 @@ describe("resolveEffectiveGeometry", () => {
   });
 
   it("keeps a locked-aspect widget square even when the workspace itself is not square", () => {
-    // heightPx (220) is deliberately above ANALOG_WIDGET_CONSTRAINTS.minHeightPx
-    // (160) so this exercises "the square respects the smaller bound
+    // heightPx (350) is deliberately above ANALOG_WIDGET_CONSTRAINTS.minHeightPx
+    // (280) so this exercises "the square respects the smaller bound
     // dimension" specifically, not the separate minimum-size floor
     // already covered by the "never resolves below the minimum" test.
-    const stored: WidgetGeometry = { widthPx: 280, heightPx: 280, xFraction: 0.5, yFraction: 0.5 };
-    const wideBounds: WorkspaceBounds = { widthPx: 2000, heightPx: 220 };
+    const stored: WidgetGeometry = { widthPx: 400, heightPx: 400, xFraction: 0.5, yFraction: 0.5 };
+    const wideBounds: WorkspaceBounds = { widthPx: 2000, heightPx: 350 };
     const effective = resolveEffectiveGeometry(stored, wideBounds, ANALOG_WIDGET_CONSTRAINTS);
     expect(effective.widthPx).toBe(effective.heightPx);
-    expect(effective.heightPx).toBeLessThanOrEqual(220);
+    expect(effective.heightPx).toBeLessThanOrEqual(350);
+  });
+
+  it("clamps an aspect-locked widget smaller than Analog's minimum up to 280x280, including old pre-6F4.1 220x220-style persisted values", () => {
+    const belowNewMinimum: WidgetGeometry = { widthPx: 220, heightPx: 220, xFraction: 0.5, yFraction: 0.5 };
+    const effective = resolveEffectiveGeometry(belowNewMinimum, LARGE_BOUNDS, ANALOG_WIDGET_CONSTRAINTS);
+    expect(effective.widthPx).toBe(ANALOG_WIDGET_CONSTRAINTS.minWidthPx);
+    expect(effective.heightPx).toBe(ANALOG_WIDGET_CONSTRAINTS.minHeightPx);
+    expect(effective.widthPx).toBe(280);
+  });
+
+  it("clamps an oversized aspect-locked widget to Analog's own maxWidthPx/maxHeightPx even when the workspace bounds are larger still", () => {
+    const stored: WidgetGeometry = { widthPx: 5000, heightPx: 5000, xFraction: 0.5, yFraction: 0.5 };
+    const hugeBounds: WorkspaceBounds = { widthPx: 4000, heightPx: 4000 };
+    const effective = resolveEffectiveGeometry(stored, hugeBounds, ANALOG_WIDGET_CONSTRAINTS);
+    expect(effective.widthPx).toBe(ANALOG_WIDGET_CONSTRAINTS.maxWidthPx);
+    expect(effective.heightPx).toBe(ANALOG_WIDGET_CONSTRAINTS.maxHeightPx);
   });
 });
 

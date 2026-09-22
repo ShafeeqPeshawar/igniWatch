@@ -53,6 +53,20 @@ export function computeGeometryAfterDrag(
  * fractional anchor from the unchanged top-left pixel position rather
  * than leaving the stored fraction untouched — otherwise the widget would
  * visibly drift as its travel range shrinks or grows with its own size.
+ *
+ * Aspect-locked widgets (Analog, Phase 6F4) have only one true degree of
+ * freedom — "how much bigger/smaller" — so the horizontal and vertical
+ * pointer deltas are averaged into one combined delta before either
+ * dimension is computed. Without this, `resolveEffectiveGeometry`'s own
+ * square-derivation (which reads only the resulting `widthPx`, by
+ * design — see its own doc comment) would silently ignore the vertical
+ * component of a diagonal drag entirely, so a mostly-vertical drag on the
+ * resize handle would barely resize a square widget at all. A purely
+ * diagonal 45° drag is unaffected either way (both deltas are already
+ * equal, so averaging them is a no-op). Unlocked widgets (Digital) never
+ * take this branch — `constraints.lockAspectRatio` is unset for them —
+ * so this is purely additive and changes nothing about Digital's
+ * approved resize feel.
  */
 export function computeGeometryAfterResize(
   startGeometry: WidgetGeometry,
@@ -63,10 +77,12 @@ export function computeGeometryAfterResize(
 ): WidgetGeometry {
   const { xPx, yPx } = resolvePixelPosition(startGeometry, bounds);
 
+  const combinedDelta = constraints.lockAspectRatio ? (deltaWidthPx + deltaHeightPx) / 2 : null;
+
   const grown: WidgetGeometry = {
     ...startGeometry,
-    widthPx: startGeometry.widthPx + deltaWidthPx,
-    heightPx: startGeometry.heightPx + deltaHeightPx,
+    widthPx: startGeometry.widthPx + (combinedDelta ?? deltaWidthPx),
+    heightPx: startGeometry.heightPx + (combinedDelta ?? deltaHeightPx),
   };
 
   const resolved = resolveEffectiveGeometry(grown, bounds, constraints);

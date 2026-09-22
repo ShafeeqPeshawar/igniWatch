@@ -5,9 +5,10 @@
  * `window`/`document`, no `localStorage`, no Pointer Events. Every
  * function takes its inputs explicitly and returns a plain value, so it
  * stays trivially unit-testable with literal numbers, matching
- * lib/timing and lib/analog's own conventions. Backs both the shipped
- * Digital Focus Workspace (Phase 6F3) and the still-unbuilt Analog one
- * (Phase 6F4) — the two independent constraint/default constants below
+ * lib/timing and lib/analog's own conventions. Backs both the shipped,
+ * human-approved Digital Focus Workspace (Phase 6F3) and the shipped,
+ * human-approved Analog one (Phase 6F4) — the two independent
+ * constraint/default constants below
  * (`DIGITAL_WIDGET_CONSTRAINTS`/`ANALOG_WIDGET_CONSTRAINTS`, etc.) are
  * why this module has no opinion of its own about which mode is "done."
  *
@@ -105,14 +106,8 @@ export function clampFraction(value: number): number {
 }
 
 /**
- * `DEFAULT_ANALOG_WIDGET_GEOMETRY`/`ANALOG_WIDGET_CONSTRAINTS` below
- * remain technical placeholders only (Phase 6F4, the Analog Focus
- * Workspace, has not started) — they exist so the domain model and its
- * tests have something concrete to initialize from and clamp against,
- * and must not be read as a design proposal.
- *
- * The Digital constants, by contrast, are the **human-visually-approved,
- * final values** for the shipped Digital Focus Workspace (Phase 6F3,
+ * The Digital constants below are the **human-visually-approved, final
+ * values** for the shipped Digital Focus Workspace (Phase 6F3,
  * approved through 6F3.7): `DIGITAL_WIDGET_CONSTRAINTS` bounds free
  * resize to 360×180 (minimum) through 1000×480 (maximum), and
  * `DEFAULT_DIGITAL_WIDGET_GEOMETRY` (560×280) is where a workspace
@@ -138,9 +133,30 @@ export const DEFAULT_DIGITAL_WIDGET_GEOMETRY: WidgetGeometry = {
   yFraction: 0.5,
 };
 
+/**
+ * Analog values (Phase 6F4 — implemented and fully human-approved; see
+ * `analog-workspace-presentation.ts` for how these drive the live dial
+ * size): default (440px) and maximum (600px) were approved as originally
+ * proposed. The minimum went through one round of human review (Phase
+ * 6F4.1): an initial 220px candidate — reasoned from the existing
+ * embedded (non-focus) dial's 256px floor, the same "workspace minimum
+ * can go smaller than embedded" relationship Digital's own 360×180
+ * established — was technically valid (square, clamped correctly, both
+ * faces' numeral ring/subdial still legible) but was rejected on
+ * visual-hierarchy grounds: at 220px the dial read as visually
+ * subordinate to the fixed-size Stopwatch action capsule, undermining
+ * the timepiece-as-hero-element product principle. The revised minimum,
+ * 280px, was subsequently human-reviewed and approved — still
+ * substantially smaller than the 440px default, but large enough to
+ * keep the dial the visually dominant element against the fixed action
+ * controls. The maximum (600px) is a deliberately bounded ceiling —
+ * generous enough to feel like a real "make it big" option, small
+ * enough to comfortably fit a typical laptop viewport without forcing
+ * scroll.
+ */
 export const DEFAULT_ANALOG_WIDGET_GEOMETRY: WidgetGeometry = {
-  widthPx: 280,
-  heightPx: 280,
+  widthPx: 440,
+  heightPx: 440,
   xFraction: 0.5,
   yFraction: 0.5,
 };
@@ -152,10 +168,12 @@ export const DIGITAL_WIDGET_CONSTRAINTS: WidgetConstraints = {
   maxHeightPx: 480,
 };
 
-/** `lockAspectRatio: true` — see WidgetConstraints above. minWidthPx/minHeightPx are kept equal for the same reason. */
+/** `lockAspectRatio: true` — see WidgetConstraints above; minWidthPx/minHeightPx and maxWidthPx/maxHeightPx are kept equal for the same reason (a genuinely square widget can never be asked to differ on one axis). See the rationale above `DEFAULT_ANALOG_WIDGET_GEOMETRY` for where 280/600 come from. */
 export const ANALOG_WIDGET_CONSTRAINTS: WidgetConstraints = {
-  minWidthPx: 160,
-  minHeightPx: 160,
+  minWidthPx: 280,
+  minHeightPx: 280,
+  maxWidthPx: 600,
+  maxHeightPx: 600,
   lockAspectRatio: true,
 };
 

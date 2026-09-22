@@ -36,10 +36,12 @@ export const STOPWATCH_WORKSPACE_ANALOG_STORAGE_KEY = "igniwatch-stopwatch-works
  * `WorkspaceWidget`'s `onWorkspaceChange`, on `pointerup`/`pointercancel`
  * — never during a live drag/resize). `useStopwatchDigitalWorkspace` is
  * wired into `/stopwatch`'s Digital Focus Workspace (Phase 6F3, human-
- * approved). `useStopwatchAnalogWorkspace` remains unused by any
- * component — it's the persistence foundation for the still-unbuilt
- * Analog Focus Workspace (Phase 6F4), kept alongside its Digital sibling
- * for the same reason the two independent storage keys exist at all.
+ * approved). `useStopwatchAnalogWorkspace` is wired into the Analog
+ * Focus Workspace (Phase 6F4, human-approved) via a second, independent
+ * `WorkspaceWidget` instance in
+ * `stopwatch-app.tsx` — its own storage key, its own lock state,
+ * completely isolated from Digital's, so switching Digital → Analog →
+ * Digital always restores each mode's own remembered position/size.
  */
 const stopwatchWorkspaceDigitalStore = createPersistedJsonPreferenceStore<StopwatchWorkspaceState>(
   STOPWATCH_WORKSPACE_DIGITAL_STORAGE_KEY,

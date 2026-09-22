@@ -5,6 +5,7 @@ import { ClassicAnalogStopwatch } from "@/components/analog/classic-analog-stopw
 import type { StopwatchDisplayMode } from "@/hooks/use-stopwatch-display-mode";
 import { DEFAULT_ANALOG_ACCENT, DEFAULT_ANALOG_FACE, type AnalogAccent, type AnalogFace } from "@/lib/analog/analog-preferences";
 import { DIGITAL_WORKSPACE_CSS_VARIABLES } from "@/lib/workspace/digital-workspace-presentation";
+import { ANALOG_WORKSPACE_CSS_VARIABLES } from "@/lib/workspace/analog-workspace-presentation";
 
 const SWEEP_RADIUS = 92;
 const SWEEP_CIRCUMFERENCE = 2 * Math.PI * SWEEP_RADIUS;
@@ -15,6 +16,8 @@ type StopwatchDisplayProps = {
   face?: AnalogFace;
   accent?: AnalogAccent;
   size?: "default" | "focus";
+  /** Analog Focus Workspace only (Phase 6F4) — see AnalogStopwatchDisplay below. */
+  workspaceDialSize?: boolean;
 };
 
 // The hero element: large tabular-numeral digits, with a thin chronograph-
@@ -38,9 +41,18 @@ export function StopwatchDisplay({
   face = DEFAULT_ANALOG_FACE,
   accent = DEFAULT_ANALOG_ACCENT,
   size = "default",
+  workspaceDialSize = false,
 }: StopwatchDisplayProps) {
   if (mode === "analog") {
-    return <AnalogStopwatchDisplay elapsedMs={elapsedMs} face={face} accent={accent} size={size} />;
+    return (
+      <AnalogStopwatchDisplay
+        elapsedMs={elapsedMs}
+        face={face}
+        accent={accent}
+        size={size}
+        workspaceDialSize={workspaceDialSize}
+      />
+    );
   }
 
   if (size === "focus") {
@@ -161,18 +173,41 @@ const ANALOG_DIAL_SIZE_CLASSES: Record<"default" | "focus", string> = {
 // this resolves to the browser's ui-monospace/SFMono-Regular/Menlo/
 // Consolas stack with no new dependency and no change to Digital mode's
 // hero digits or any other tool's typography).
+//
+// `workspaceDialSize` (Phase 6F4) swaps the dial wrapper's fixed
+// `ANALOG_DIAL_SIZE_CLASSES[size]` Tailwind width for a live, continuous
+// `var(--analog-dial-size, ...)` inline size instead — the Analog
+// counterpart of `DigitalFocusWorkspaceDisplay`'s font-size var below.
+// Deliberately the *only* thing that responds continuously to the
+// workspace: the eyebrow, this companion text, and the Stopwatch
+// controls all stay exactly their existing fixed "focus" size, learning
+// directly from Digital's own hard-won 6F3.5 lesson (scaling more than
+// the one true "hero" element added live-layout cost for no product
+// value) rather than repeating that discovery cycle for Analog. The SVG
+// face itself (`viewBox="0 0 200 200"`, `h-full w-full`) needs no
+// participation at all — it scales to whatever size this container is
+// given, with zero tick/numeral/hand recalculation.
 function AnalogStopwatchDisplay({
   elapsedMs,
   face,
   accent,
   size,
+  workspaceDialSize = false,
 }: {
   elapsedMs: number;
   face: AnalogFace;
   accent: AnalogAccent;
   size: "default" | "focus";
+  workspaceDialSize?: boolean;
 }) {
   const companionTextClasses = size === "focus" ? "text-2xl sm:text-3xl" : "text-xl sm:text-2xl";
+  const dialClassName = workspaceDialSize ? "" : `aspect-square ${ANALOG_DIAL_SIZE_CLASSES[size]}`;
+  const dialStyle = workspaceDialSize
+    ? {
+        width: `var(${ANALOG_WORKSPACE_CSS_VARIABLES.dialSize}, 440px)`,
+        height: `var(${ANALOG_WORKSPACE_CSS_VARIABLES.dialSize}, 440px)`,
+      }
+    : undefined;
 
   return (
     <div className="flex flex-col items-center">
@@ -181,7 +216,7 @@ function AnalogStopwatchDisplay({
           containing the analog SVG instrument and nothing else (not the
           digital companion below it, not any control). See
           docs/ARCHITECTURE.md, Phase 6E5.3. */}
-      <div className={`aspect-square ${ANALOG_DIAL_SIZE_CLASSES[size]}`} data-analog-accent={accent}>
+      <div className={dialClassName} style={dialStyle} data-analog-accent={accent}>
         {face === "minimal" ? (
           <MinimalAnalogStopwatch elapsedMs={elapsedMs} />
         ) : face === "classic" ? (

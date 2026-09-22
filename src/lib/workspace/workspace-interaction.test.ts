@@ -85,6 +85,43 @@ describe("computeGeometryAfterResize", () => {
     const next = computeGeometryAfterResize(centeredDigital, bounds, DIGITAL_WIDGET_CONSTRAINTS, 10_000, 0);
     expect(next.xFraction).toBeCloseTo(0.5, 10);
   });
+
+  // The reason for averaging deltas on an aspect-locked widget: without
+  // it, resolveEffectiveGeometry's own square-derivation reads only the
+  // resulting widthPx, so a resize handle dragged purely vertically would
+  // silently produce almost no resize at all on a square (Analog) widget.
+  describe("aspect-locked (Analog) delta averaging", () => {
+    const squareStart: WidgetGeometry = { widthPx: 300, heightPx: 300, xFraction: 0.5, yFraction: 0.5 };
+
+    it("still grows meaningfully from a purely horizontal drag", () => {
+      const next = computeGeometryAfterResize(squareStart, bounds, ANALOG_WIDGET_CONSTRAINTS, 100, 0);
+      expect(next.widthPx).toBeGreaterThan(squareStart.widthPx);
+      expect(next.widthPx).toBe(next.heightPx);
+    });
+
+    it("still grows meaningfully from a purely vertical drag", () => {
+      const next = computeGeometryAfterResize(squareStart, bounds, ANALOG_WIDGET_CONSTRAINTS, 0, 100);
+      expect(next.widthPx).toBeGreaterThan(squareStart.widthPx);
+      expect(next.widthPx).toBe(next.heightPx);
+    });
+
+    it("a purely horizontal and a purely vertical drag of the same magnitude grow identically", () => {
+      const horizontal = computeGeometryAfterResize(squareStart, bounds, ANALOG_WIDGET_CONSTRAINTS, 100, 0);
+      const vertical = computeGeometryAfterResize(squareStart, bounds, ANALOG_WIDGET_CONSTRAINTS, 0, 100);
+      expect(horizontal.widthPx).toBe(vertical.widthPx);
+    });
+
+    it("a diagonal (equal-component) drag behaves exactly as if unaveraged", () => {
+      const next = computeGeometryAfterResize(squareStart, bounds, ANALOG_WIDGET_CONSTRAINTS, 80, 80);
+      expect(next.widthPx).toBe(380);
+    });
+
+    it("does not affect unlocked (Digital) widgets, which still use each axis independently", () => {
+      const next = computeGeometryAfterResize(centeredDigital, bounds, DIGITAL_WIDGET_CONSTRAINTS, 40, 20);
+      expect(next.widthPx).toBe(540);
+      expect(next.heightPx).toBe(320);
+    });
+  });
 });
 
 describe("resolveResetWorkspaceState", () => {

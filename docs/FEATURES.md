@@ -115,7 +115,7 @@ This file tracks feature-level scope and status as phases land. Update the statu
 | URL/query-parameter sharing of a conversion | Deferred — not part of the MVP brief |
 | Swap (source ↔ a target) | Deferred — ambiguous with multiple targets; not part of the MVP brief |
 
-## Phase 6 — Design system expansion (Phase 6E complete; Phase 6F1-6F3 Digital Focus Workspace complete and human-approved; 6F4 Analog not started)
+## Phase 6 — Design system expansion (Phase 6E complete; Phase 6F1-6F4 Focus Workspace — Digital and Analog — complete and human-approved; 6F5 not yet started)
 
 | Feature | Status |
 |---|---|
@@ -139,7 +139,7 @@ This file tracks feature-level scope and status as phases land. Update the statu
 | Focus Workspace — geometry domain model + hydration-safe persistence foundation (`lib/workspace/workspace-geometry.ts`, Digital/Analog independent stores) | Done — Phase 6F2 |
 | **Digital Focus Workspace — movable, resizable, lockable Stopwatch widget** (drag/resize/lock/reset-layout controls; continuous 48-176px digit resizing responding to both width and height; fixed-size Stopwatch action capsule; gesture-scoped RAF-coalesced, React-state-free live delivery; commit-once-per-gesture persistence surviving exit/re-entry and page refresh; mobile keeps the unchanged centered Focus view; "Focus workspace"/"Exit focus workspace" entry-exit terminology) | **COMPLETE — Phase 6F3 (6F1-6F3.7), fully human-approved**: performance, visual composition at min/default/max size, control positioning, discoverability, lock behaviour, persistence, and mobile behaviour all manually verified in a real browser. See [ROADMAP.md](ROADMAP.md)/[ARCHITECTURE.md](ARCHITECTURE.md) for the full final architecture |
 | Keyboard-operable drag/resize (arrow-key move/resize model) | Deferred — the manipulation handles/buttons are focusable and correctly labeled, and Lock/Reset Layout are fully keyboard-operable, but the drag/resize gesture itself has no keyboard equivalent yet |
-| Analog Focus Workspace (Stopwatch) | **Not started — Phase 6F4** |
+| **Analog Focus Workspace — movable, resizable (aspect-locked/square), lockable dial widget** (reuses the Digital `WorkspaceWidget`/gesture/RAF architecture unmodified via a second, independent instance; `ANALOG_WIDGET_CONSTRAINTS.lockAspectRatio` keeps the widget perfectly square, min 280×280 (revised up from an initial 220×220 after human review found the dial visually subordinate to the fixed action capsule at that size)/default 440×440/max 600×600; only the dial itself continuously resizes — eyebrow/companion readout/Stopwatch controls stay fixed; all three faces and all four accents work unmodified; independent persistence via the existing `igniwatch-stopwatch-workspace-analog` store) | **COMPLETE — Phase 6F4 (6F1-6F4.1), fully human-approved**: visual composition at default (dial as hero element), performance (resize/sweep-hand/Move smoothness while running), aspect ratio (perfectly circular, no distortion), minimum (280×280), maximum (600×600), lock, Reset Layout, persistence, Digital/Analog independence, all three faces and all four accents, and mobile behaviour all manually verified in a real browser. See [ROADMAP.md](ROADMAP.md)/[ARCHITECTURE.md](ARCHITECTURE.md) |
 | Countdown/Pomodoro Focus Workspace | Not started — deliberately deferred pending a future decision to extend beyond Stopwatch |
 
 ## Phase 7 — Reminders & Alarms

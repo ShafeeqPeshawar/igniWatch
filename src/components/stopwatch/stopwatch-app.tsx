@@ -8,10 +8,16 @@ import { useStopwatchDisplayMode } from "@/hooks/use-stopwatch-display-mode";
 import { useStopwatchAnalogFace } from "@/hooks/use-stopwatch-analog-face";
 import { useStopwatchAnalogAccent } from "@/hooks/use-stopwatch-analog-accent";
 import { useFocusView } from "@/hooks/use-focus-view";
-import { useStopwatchDigitalWorkspace } from "@/hooks/use-stopwatch-workspace-geometry";
+import { useStopwatchDigitalWorkspace, useStopwatchAnalogWorkspace } from "@/hooks/use-stopwatch-workspace-geometry";
 import { useWorkspaceBounds } from "@/hooks/use-workspace-bounds";
-import { DIGITAL_WIDGET_CONSTRAINTS, DEFAULT_DIGITAL_WIDGET_GEOMETRY } from "@/lib/workspace/workspace-geometry";
+import {
+  DIGITAL_WIDGET_CONSTRAINTS,
+  DEFAULT_DIGITAL_WIDGET_GEOMETRY,
+  ANALOG_WIDGET_CONSTRAINTS,
+  DEFAULT_ANALOG_WIDGET_GEOMETRY,
+} from "@/lib/workspace/workspace-geometry";
 import { resolveDigitalWorkspacePresentationVariables } from "@/lib/workspace/digital-workspace-presentation";
+import { resolveAnalogWorkspacePresentationVariables } from "@/lib/workspace/analog-workspace-presentation";
 import { formatDurationForAnnouncement } from "@/lib/timing/format";
 import { StopwatchDisplay } from "./stopwatch-display";
 import { StopwatchControls } from "./stopwatch-controls";
@@ -30,6 +36,11 @@ function resolveDigitalWorkspaceCssVariables({ widthPx, heightPx }: { widthPx: n
   return resolveDigitalWorkspacePresentationVariables(widthPx, heightPx);
 }
 
+// Same adapter shape, for the Analog Focus Workspace (Phase 6F4).
+function resolveAnalogWorkspaceCssVariables({ widthPx, heightPx }: { widthPx: number; heightPx: number }) {
+  return resolveAnalogWorkspacePresentationVariables(widthPx, heightPx);
+}
+
 export function StopwatchApp() {
   const stopwatch = useStopwatch();
   const displayMode = useStopwatchDisplayMode();
@@ -38,8 +49,16 @@ export function StopwatchApp() {
   const containerRef = useRef<HTMLDivElement>(null);
   const focusView = useFocusView(containerRef);
   const digitalWorkspace = useStopwatchDigitalWorkspace();
+  const analogWorkspace = useStopwatchAnalogWorkspace();
   const isDigitalWorkspaceActive = focusView.isFocusView && displayMode.mode === "digital";
-  const workspaceBounds = useWorkspaceBounds(containerRef, isDigitalWorkspaceActive);
+  const isAnalogWorkspaceActive = focusView.isFocusView && displayMode.mode === "analog";
+  // One shared bounds measurement for whichever workspace (Digital or
+  // Analog — mutually exclusive by `displayMode.mode`) is currently
+  // active, rather than two independent `ResizeObserver` instances
+  // measuring the exact same container. Digital's own measured value is
+  // byte-for-byte identical either way — this only avoids a redundant
+  // second observer, never changes what Digital sees.
+  const workspaceBounds = useWorkspaceBounds(containerRef, isDigitalWorkspaceActive || isAnalogWorkspaceActive);
 
   useStopwatchShortcuts(stopwatch);
 
@@ -70,7 +89,7 @@ export function StopwatchApp() {
         )}
       </button>
 
-      {!isDigitalWorkspaceActive && (
+      {!isDigitalWorkspaceActive && !isAnalogWorkspaceActive && (
         <h1 className="text-sm font-medium uppercase tracking-wide text-accent">
           Stopwatch
         </h1>
@@ -127,6 +146,38 @@ export function StopwatchApp() {
             status={stopwatch.status}
             size="focus"
             cssGap
+            onStart={stopwatch.start}
+            onPause={stopwatch.pause}
+            onResume={stopwatch.resume}
+            onLap={stopwatch.lap}
+            onReset={stopwatch.reset}
+          />
+        </WorkspaceWidget>
+      ) : isAnalogWorkspaceActive ? (
+        <WorkspaceWidget
+          workspace={analogWorkspace.workspace}
+          onWorkspaceChange={analogWorkspace.setWorkspace}
+          bounds={workspaceBounds}
+          constraints={ANALOG_WIDGET_CONSTRAINTS}
+          defaultGeometry={DEFAULT_ANALOG_WIDGET_GEOMETRY}
+          resolvePresentationVariables={resolveAnalogWorkspaceCssVariables}
+        >
+          <h1 className="mb-2 text-sm font-medium uppercase tracking-wide text-accent">
+            Stopwatch
+          </h1>
+
+          <StopwatchDisplay
+            elapsedMs={stopwatch.elapsedMs}
+            mode={displayMode.mode}
+            face={analogFace.face}
+            accent={analogAccent.accent}
+            size="focus"
+            workspaceDialSize
+          />
+
+          <StopwatchControls
+            status={stopwatch.status}
+            size="focus"
             onStart={stopwatch.start}
             onPause={stopwatch.pause}
             onResume={stopwatch.resume}
