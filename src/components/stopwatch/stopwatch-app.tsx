@@ -8,6 +8,10 @@ import { useStopwatchDisplayMode } from "@/hooks/use-stopwatch-display-mode";
 import { useStopwatchAnalogFace } from "@/hooks/use-stopwatch-analog-face";
 import { useStopwatchAnalogAccent } from "@/hooks/use-stopwatch-analog-accent";
 import { useFocusView } from "@/hooks/use-focus-view";
+import { useStopwatchDigitalWorkspace } from "@/hooks/use-stopwatch-workspace-geometry";
+import { useWorkspaceBounds } from "@/hooks/use-workspace-bounds";
+import { DIGITAL_WIDGET_CONSTRAINTS, DEFAULT_DIGITAL_WIDGET_GEOMETRY } from "@/lib/workspace/workspace-geometry";
+import { resolveDigitalWorkspacePresentationVariables } from "@/lib/workspace/digital-workspace-presentation";
 import { formatDurationForAnnouncement } from "@/lib/timing/format";
 import { StopwatchDisplay } from "./stopwatch-display";
 import { StopwatchControls } from "./stopwatch-controls";
@@ -16,6 +20,15 @@ import { ShortcutsHint } from "./shortcuts-hint";
 import { DisplayModeToggle } from "./display-mode-toggle";
 import { AnalogFaceSelector } from "@/components/analog/analog-face-selector";
 import { AnalogAccentSelector } from "@/components/analog/analog-accent-selector";
+import { WorkspaceWidget } from "@/components/workspace/workspace-widget";
+
+// A stable, module-level adapter (not recreated every render) between
+// `resolveDigitalWorkspacePresentationVariables`'s two-argument
+// signature and the single-object shape `WorkspaceWidget`'s generic
+// `resolvePresentationVariables` prop expects.
+function resolveDigitalWorkspaceCssVariables({ widthPx, heightPx }: { widthPx: number; heightPx: number }) {
+  return resolveDigitalWorkspacePresentationVariables(widthPx, heightPx);
+}
 
 export function StopwatchApp() {
   const stopwatch = useStopwatch();
@@ -24,6 +37,9 @@ export function StopwatchApp() {
   const analogAccent = useStopwatchAnalogAccent();
   const containerRef = useRef<HTMLDivElement>(null);
   const focusView = useFocusView(containerRef);
+  const digitalWorkspace = useStopwatchDigitalWorkspace();
+  const isDigitalWorkspaceActive = focusView.isFocusView && displayMode.mode === "digital";
+  const workspaceBounds = useWorkspaceBounds(containerRef, isDigitalWorkspaceActive);
 
   useStopwatchShortcuts(stopwatch);
 
@@ -43,7 +59,8 @@ export function StopwatchApp() {
       <button
         type="button"
         onClick={focusView.toggle}
-        aria-label={focusView.isFocusView ? "Exit focus view" : "Enter focus view"}
+        aria-label={focusView.isFocusView ? "Exit focus workspace" : "Focus workspace"}
+        title={focusView.isFocusView ? "Exit focus workspace" : "Focus workspace"}
         className="absolute right-4 top-4 inline-flex h-10 w-10 items-center justify-center rounded-md border border-border text-foreground-muted transition-colors duration-150 hover:border-accent/40 hover:text-foreground"
       >
         {focusView.isFocusView ? (
@@ -53,9 +70,11 @@ export function StopwatchApp() {
         )}
       </button>
 
-      <h1 className="text-sm font-medium uppercase tracking-wide text-accent">
-        Stopwatch
-      </h1>
+      {!isDigitalWorkspaceActive && (
+        <h1 className="text-sm font-medium uppercase tracking-wide text-accent">
+          Stopwatch
+        </h1>
+      )}
 
       {!focusView.isFocusView && (
         <div className="mt-4 flex flex-col items-center gap-2">
@@ -83,23 +102,59 @@ export function StopwatchApp() {
         </div>
       )}
 
-      <StopwatchDisplay
-        elapsedMs={stopwatch.elapsedMs}
-        mode={displayMode.mode}
-        face={analogFace.face}
-        accent={analogAccent.accent}
-        size={focusView.isFocusView ? "focus" : "default"}
-      />
+      {isDigitalWorkspaceActive ? (
+        <WorkspaceWidget
+          workspace={digitalWorkspace.workspace}
+          onWorkspaceChange={digitalWorkspace.setWorkspace}
+          bounds={workspaceBounds}
+          constraints={DIGITAL_WIDGET_CONSTRAINTS}
+          defaultGeometry={DEFAULT_DIGITAL_WIDGET_GEOMETRY}
+          resolvePresentationVariables={resolveDigitalWorkspaceCssVariables}
+        >
+          <h1 className="mb-2 text-sm font-medium uppercase tracking-wide text-accent">
+            Stopwatch
+          </h1>
 
-      <StopwatchControls
-        status={stopwatch.status}
-        size={focusView.isFocusView ? "focus" : "default"}
-        onStart={stopwatch.start}
-        onPause={stopwatch.pause}
-        onResume={stopwatch.resume}
-        onLap={stopwatch.lap}
-        onReset={stopwatch.reset}
-      />
+          <StopwatchDisplay
+            elapsedMs={stopwatch.elapsedMs}
+            mode={displayMode.mode}
+            face={analogFace.face}
+            accent={analogAccent.accent}
+            size="focus"
+          />
+
+          <StopwatchControls
+            status={stopwatch.status}
+            size="focus"
+            cssGap
+            onStart={stopwatch.start}
+            onPause={stopwatch.pause}
+            onResume={stopwatch.resume}
+            onLap={stopwatch.lap}
+            onReset={stopwatch.reset}
+          />
+        </WorkspaceWidget>
+      ) : (
+        <>
+          <StopwatchDisplay
+            elapsedMs={stopwatch.elapsedMs}
+            mode={displayMode.mode}
+            face={analogFace.face}
+            accent={analogAccent.accent}
+            size={focusView.isFocusView ? "focus" : "default"}
+          />
+
+          <StopwatchControls
+            status={stopwatch.status}
+            size={focusView.isFocusView ? "focus" : "default"}
+            onStart={stopwatch.start}
+            onPause={stopwatch.pause}
+            onResume={stopwatch.resume}
+            onLap={stopwatch.lap}
+            onReset={stopwatch.reset}
+          />
+        </>
+      )}
 
       {!focusView.isFocusView && <ShortcutsHint />}
       {!focusView.isFocusView && <LapList laps={stopwatch.laps} />}

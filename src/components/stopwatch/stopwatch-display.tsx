@@ -4,6 +4,7 @@ import { MinimalAnalogStopwatch } from "@/components/analog/minimal-analog-stopw
 import { ClassicAnalogStopwatch } from "@/components/analog/classic-analog-stopwatch";
 import type { StopwatchDisplayMode } from "@/hooks/use-stopwatch-display-mode";
 import { DEFAULT_ANALOG_ACCENT, DEFAULT_ANALOG_FACE, type AnalogAccent, type AnalogFace } from "@/lib/analog/analog-preferences";
+import { DIGITAL_WORKSPACE_CSS_VARIABLES } from "@/lib/workspace/digital-workspace-presentation";
 
 const SWEEP_RADIUS = 92;
 const SWEEP_CIRCUMFERENCE = 2 * Math.PI * SWEEP_RADIUS;
@@ -42,26 +43,21 @@ export function StopwatchDisplay({
     return <AnalogStopwatchDisplay elapsedMs={elapsedMs} face={face} accent={accent} size={size} />;
   }
 
+  if (size === "focus") {
+    return <DigitalFocusWorkspaceDisplay elapsedMs={elapsedMs} />;
+  }
+
   const sweepFraction = (elapsedMs % 60_000) / 60_000;
   const dashOffset = SWEEP_CIRCUMFERENCE * (1 - sweepFraction);
 
-  const textSizeClasses =
-    size === "focus"
-      ? "text-display-md sm:text-display-lg lg:text-display-xl"
-      : "text-display-sm sm:text-display-md";
-
   // Padding is what tunes ring-to-digit spacing — keep it comfortable but
   // not excessive. These values were re-verified by hand against the
-  // largest text/padding combination at each tier (worst case: the
-  // "00:00.00" format, which is wider than any single-hour-digit format) to
-  // confirm the ring still clears the digits with a positive margin; do not
-  // reduce further without re-checking that math.
-  const paddingClasses = size === "focus" ? "p-8 sm:p-10 lg:p-14" : "p-6 sm:p-8";
-
+  // largest text/padding combination (the "00:00.00" format, which is
+  // wider than any single-hour-digit format) to confirm the ring still
+  // clears the digits with a positive margin; do not reduce further
+  // without re-checking that math.
   return (
-    <div
-      className={`relative mx-auto flex aspect-square w-fit max-w-full items-center justify-center rounded-full ${paddingClasses}`}
-    >
+    <div className="relative mx-auto flex aspect-square w-fit max-w-full items-center justify-center rounded-full p-6 sm:p-8">
       <svg viewBox="0 0 200 200" aria-hidden="true" className="absolute inset-0 h-full w-full -rotate-90">
         <circle cx="100" cy="100" r={SWEEP_RADIUS} fill="none" strokeWidth="1.25" className="stroke-border" />
         <circle
@@ -78,12 +74,61 @@ export function StopwatchDisplay({
       </svg>
 
       <p
-        className={`relative whitespace-nowrap font-display tabular-nums text-foreground ${textSizeClasses}`}
+        className="relative whitespace-nowrap font-display tabular-nums text-foreground text-display-sm sm:text-display-md"
         aria-label={formatDurationForAnnouncement(elapsedMs)}
       >
         {formatStopwatchTime(elapsedMs)}
       </p>
     </div>
+  );
+}
+
+// The Digital Focus Workspace's own hero rendering (Phase 6F3.1) —
+// deliberately NOT the ring-backed presentation above. A user-resizable,
+// user-positionable widget has no fixed viewport to anchor a chronograph
+// ring's proportions against, and human review found the ring read as an
+// accidental analog-clock outline once the widget could be freely moved
+// and enlarged (see docs/ARCHITECTURE.md). Digits alone, breathing freely
+// in the available space, is the correct composition here — the ring
+// remains exactly as before everywhere else (the embedded default
+// display above, and Analog Focus view's own dial, untouched).
+//
+// Sized by the workspace widget's own effective dimensions, not the
+// `sm:`/`lg:` viewport-breakpoint escalation the embedded/focus-without-
+// workspace displays use: resizing the widget must visibly, *smoothly*
+// resize the instrument, which neither a viewport-driven size (the
+// original design) nor a discrete tier system (Phase 6F3.2 — human
+// testing found it visibly stepped while dragging) can do.
+//
+// The font size is a *static* reference to a CSS custom property
+// (`var(--digital-digit-font-size, 80px)`), not a per-render numeric
+// value (Phase 6F3.3 threaded a fresh px number through as a prop on
+// every render; Phase 6F3.4 replaced that after human testing found
+// live-resizing a running Stopwatch caused brief, periodic freezes of
+// both the resize motion and the ticking counter — two independent
+// React state updates, one ~60Hz from the timing engine and one from
+// every `pointermove`, competing for the same main thread). The actual
+// property is set on the ancestor `WorkspaceWidget` root — once per
+// normal render, and imperatively via direct DOM writes during an
+// active gesture (bypassing React entirely) — so this element's own
+// `style` value never changes across renders, and the browser's own CSS
+// cascade delivers live updates with no React re-render of this
+// component required at all. This component is only ever reached when
+// `mode !== "analog" && size === "focus"`, which — per `StopwatchApp` —
+// only ever happens inside a Digital Focus Workspace, so the custom
+// property is always in scope; the `, 80px` fallback is purely
+// defensive. See `WorkspaceWidget` and
+// `lib/workspace/digital-workspace-presentation.ts` for the full
+// architecture.
+function DigitalFocusWorkspaceDisplay({ elapsedMs }: { elapsedMs: number }) {
+  return (
+    <p
+      className="relative mx-auto max-w-full whitespace-nowrap px-4 text-center font-display tabular-nums text-foreground"
+      style={{ fontSize: `var(${DIGITAL_WORKSPACE_CSS_VARIABLES.digitFontSize}, 80px)` }}
+      aria-label={formatDurationForAnnouncement(elapsedMs)}
+    >
+      {formatStopwatchTime(elapsedMs)}
+    </p>
   );
 }
 

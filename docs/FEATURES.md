@@ -115,7 +115,7 @@ This file tracks feature-level scope and status as phases land. Update the statu
 | URL/query-parameter sharing of a conversion | Deferred — not part of the MVP brief |
 | Swap (source ↔ a target) | Deferred — ambiguous with multiple targets; not part of the MVP brief |
 
-## Phase 6 — Design system expansion (Phase 6E complete; Phase 6F not started)
+## Phase 6 — Design system expansion (Phase 6E complete; Phase 6F1-6F3 Digital Focus Workspace complete and human-approved; 6F4 Analog not started)
 
 | Feature | Status |
 |---|---|
@@ -135,7 +135,12 @@ This file tracks feature-level scope and status as phases land. Update the statu
 | Accent colour selector UI + wiring — Stopwatch (`AnalogAccentSelector`, four curated swatches, `useStopwatchAnalogAccent`) | Done — Phase 6E5.3; **human real-browser visual review passed** (all four accents on Classic Stopwatch, desktop light, approved without colour changes; selector sizing/selected-ring/spacing approved as-is) |
 | Accent colour selector UI + wiring — World Clock (reuses the same `AnalogAccentSelector`, `useWorldClockAnalogAccent`) | Done — Phase 6E5.4/6E5.5; **human real-browser visual review passed** (desktop: Classic + Precision Blue, Classic + Graphite, both approved, no geometry regression, global brand accent unaffected; mobile: Classic + Precision Blue approved, four-row layout fits cleanly) |
 | **Phase 6E checkpoint** | **COMPLETE** — all three faces and all four accents human-visually-approved on both tools, desktop and mobile; see [ROADMAP.md](ROADMAP.md) |
-| Movable, resizable, lockable widgets | Planned — Phase 6F |
+| Focus Workspace — architecture/UX plan (Stopwatch only, extends the existing `useFocusView`, hybrid geometry representation approved) | Done — Phase 6F1 (planning only, no code) |
+| Focus Workspace — geometry domain model + hydration-safe persistence foundation (`lib/workspace/workspace-geometry.ts`, Digital/Analog independent stores) | Done — Phase 6F2 |
+| **Digital Focus Workspace — movable, resizable, lockable Stopwatch widget** (drag/resize/lock/reset-layout controls; continuous 48-176px digit resizing responding to both width and height; fixed-size Stopwatch action capsule; gesture-scoped RAF-coalesced, React-state-free live delivery; commit-once-per-gesture persistence surviving exit/re-entry and page refresh; mobile keeps the unchanged centered Focus view; "Focus workspace"/"Exit focus workspace" entry-exit terminology) | **COMPLETE — Phase 6F3 (6F1-6F3.7), fully human-approved**: performance, visual composition at min/default/max size, control positioning, discoverability, lock behaviour, persistence, and mobile behaviour all manually verified in a real browser. See [ROADMAP.md](ROADMAP.md)/[ARCHITECTURE.md](ARCHITECTURE.md) for the full final architecture |
+| Keyboard-operable drag/resize (arrow-key move/resize model) | Deferred — the manipulation handles/buttons are focusable and correctly labeled, and Lock/Reset Layout are fully keyboard-operable, but the drag/resize gesture itself has no keyboard equivalent yet |
+| Analog Focus Workspace (Stopwatch) | **Not started — Phase 6F4** |
+| Countdown/Pomodoro Focus Workspace | Not started — deliberately deferred pending a future decision to extend beyond Stopwatch |
 
 ## Phase 7 — Reminders & Alarms
 
