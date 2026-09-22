@@ -31,6 +31,20 @@
   --accent-solid-hover: #9c4118;
   --ring: #e2622b;
 
+  /* Analog-timepiece accent (Phase 6E5.2-6E5.4, human-visually-approved
+     and frozen) — a scoped axis independent of the site-wide accent
+     above. --analog-accent is what analog dials actually render with; it
+     defaults to var(--accent), i.e. Ember, so the existing brand accent
+     is inherited rather than duplicated. The three curated alternatives
+     are plain values here; a [data-analog-accent="..."] rule below is
+     what ever overrides the default, applied on the Stopwatch's and
+     World Clock's own analog-instrument wrappers only (see
+     stopwatch-display.tsx / analog-local-clock.tsx). */
+  --analog-accent-precision-blue: #2b6de2;
+  --analog-accent-emerald: #2e8f6e;
+  --analog-accent-graphite: #3a3f47;
+  --analog-accent: var(--accent);
+
   --shadow-sm-raw: 0 1px 2px rgba(28, 27, 25, 0.06);
   --shadow-md-raw: 0 4px 12px rgba(28, 27, 25, 0.08);
   --shadow-lg-raw: 0 16px 40px rgba(28, 27, 25, 0.12);
@@ -51,6 +65,12 @@
   --accent-solid-hover: #cf5c22;
   --ring: #f0793d;
 
+  /* See the :root comment above — same analog-accent axis, dark-mode values. */
+  --analog-accent-precision-blue: #4a8ef0;
+  --analog-accent-emerald: #3fb98e;
+  --analog-accent-graphite: #8b93a3;
+  --analog-accent: var(--accent);
+
   --shadow-sm-raw: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-md-raw: 0 4px 16px rgba(0, 0, 0, 0.45);
   --shadow-lg-raw: 0 20px 48px rgba(0, 0, 0, 0.55);
@@ -67,6 +87,12 @@
   --color-accent-solid: var(--accent-solid);
   --color-accent-solid-hover: var(--accent-solid-hover);
   --color-ring: var(--ring);
+  /* Exposes stroke-analog-accent / fill-analog-accent (Phase 6E5.2) — the
+     only colour utilities the analog stopwatch/clock faces' sweep/second
+     hand and inner hub core consume, deliberately separate from
+     stroke-accent / fill-accent (which everything else in the app keeps
+     using, unaffected by analog accent selection). */
+  --color-analog-accent: var(--analog-accent);
 
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system,
     sans-serif;
@@ -95,6 +121,31 @@
   --text-display-lg--line-height: 1;
   --text-display-xl: 11rem;
   --text-display-xl--line-height: 1;
+}
+
+/* Analog-accent scope switch (Phase 6E5.2, wired in 6E5.3/6E5.4, human-
+   visually-approved). A plain data attribute — never a Tailwind class —
+   carries the chosen accent id; these three static rules are the ONLY
+   thing that ever changes what --analog-accent resolves to for a given
+   subtree. Nothing here reads localStorage, constructs a class name, or
+   is reachable from a stored value except by exact-matching one of these
+   four known ids — an unrecognized value simply doesn't match any rule
+   and keeps the inherited Ember default. data-analog-accent is set in
+   exactly two places in the whole app — the Stopwatch's and World
+   Clock's own analog-instrument wrappers (see stopwatch-display.tsx /
+   analog-local-clock.tsx) — never on <html>/<body>/a page root/any
+   toolbar or control. "ember" needs no rule of its own: it's already the
+   default via --analog-accent: var(--accent). */
+[data-analog-accent="precision-blue"] {
+  --analog-accent: var(--analog-accent-precision-blue);
+}
+
+[data-analog-accent="emerald"] {
+  --analog-accent: var(--analog-accent-emerald);
+}
+
+[data-analog-accent="graphite"] {
+  --analog-accent: var(--analog-accent-graphite);
 }
 
 @layer base {

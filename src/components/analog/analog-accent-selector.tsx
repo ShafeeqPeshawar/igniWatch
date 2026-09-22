@@ -1,0 +1,92 @@
+"use client";
+
+import type { KeyboardEvent } from "react";
+import type { AnalogAccent } from "@/lib/analog/analog-preferences";
+
+type AnalogAccentSelectorProps = {
+  value: AnalogAccent;
+  onChange: (accent: AnalogAccent) => void;
+  /** A distinct, meaningful group label per instance (e.g. "Stopwatch analog accent") — see docs/ACCESSIBILITY.md. */
+  ariaLabel: string;
+};
+
+/**
+ * Four curated colour swatches — Ember, Precision Blue, Emerald, Graphite
+ * — not a segmented text control (four labels, one of them "Precision
+ * Blue", would be far too wide for the same reason the face selector
+ * stays swatch/pill-sized rather than growing a fifth option; see
+ * docs/ARCHITECTURE.md, Phase 6E5.1). Each swatch's visible colour comes
+ * from a small, static, hardcoded mapping — never a dynamically
+ * constructed Tailwind class or a raw stored value turned into CSS. Ember
+ * intentionally has no dedicated `--analog-accent-ember` custom property
+ * (see globals.css, Phase 6E5.2): it references the existing global
+ * `--accent` directly, since Ember *is* that colour, not a duplicate of
+ * it — the swatch showing it is not a "global recolour," just a read of
+ * the current brand accent value.
+ *
+ * True `radiogroup`/`radio` semantics (unlike the sibling `role="group"`/
+ * `aria-pressed` toggles elsewhere in this app) — a deliberate choice for
+ * this control specifically: four genuinely mutually-exclusive named
+ * options benefit from standard roving-tabindex arrow-key navigation
+ * (ArrowLeft/Right/Up/Down move the selection, wrapping at the ends,
+ * matching the ARIA Authoring Practices radiogroup pattern) rather than
+ * Tab stopping on every swatch individually. Each option exposes its real
+ * product name via `aria-label`/`title` — a screen reader announces
+ * "Precision Blue, radio button", never "blue button".
+ */
+// Exported (not just a local constant) so it has a plain, non-JSX,
+// non-DOM-dependent testable surface — see analog-accent-selector.test.ts.
+export const ANALOG_ACCENT_SWATCHES: ReadonlyArray<{ id: AnalogAccent; label: string; colorVar: string }> = [
+  { id: "ember", label: "Ember", colorVar: "var(--accent)" },
+  { id: "precision-blue", label: "Precision Blue", colorVar: "var(--analog-accent-precision-blue)" },
+  { id: "emerald", label: "Emerald", colorVar: "var(--analog-accent-emerald)" },
+  { id: "graphite", label: "Graphite", colorVar: "var(--analog-accent-graphite)" },
+];
+
+export function AnalogAccentSelector({ value, onChange, ariaLabel }: AnalogAccentSelectorProps) {
+  const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    const currentIndex = ANALOG_ACCENT_SWATCHES.findIndex((swatch) => swatch.id === value);
+    let nextIndex: number | null = null;
+
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+      nextIndex = (currentIndex + 1) % ANALOG_ACCENT_SWATCHES.length;
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+      nextIndex = (currentIndex - 1 + ANALOG_ACCENT_SWATCHES.length) % ANALOG_ACCENT_SWATCHES.length;
+    }
+
+    if (nextIndex !== null) {
+      event.preventDefault();
+      onChange(ANALOG_ACCENT_SWATCHES[nextIndex].id);
+    }
+  };
+
+  return (
+    <div role="radiogroup" aria-label={ariaLabel} className="inline-flex items-center gap-1.5">
+      {ANALOG_ACCENT_SWATCHES.map((swatch) => {
+        const selected = swatch.id === value;
+        return (
+          <button
+            key={swatch.id}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            aria-label={swatch.label}
+            title={swatch.label}
+            tabIndex={selected ? 0 : -1}
+            onClick={() => onChange(swatch.id)}
+            onKeyDown={handleKeyDown}
+            className={`flex h-9 w-9 items-center justify-center rounded-full border-2 transition-colors duration-150 ${
+              selected ? "border-foreground" : "border-transparent hover:border-border"
+            }`}
+          >
+            <span
+              aria-hidden="true"
+              className="h-4 w-4 rounded-full border border-border/50"
+              style={{ backgroundColor: swatch.colorVar }}
+            />
+          </button>
+        );
+      })}
+    </div>
+  );
+}

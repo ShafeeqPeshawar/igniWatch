@@ -5,6 +5,8 @@ import { Maximize2, Minimize2 } from "lucide-react";
 import { useStopwatch } from "@/hooks/use-stopwatch";
 import { useStopwatchShortcuts } from "@/hooks/use-stopwatch-shortcuts";
 import { useStopwatchDisplayMode } from "@/hooks/use-stopwatch-display-mode";
+import { useStopwatchAnalogFace } from "@/hooks/use-stopwatch-analog-face";
+import { useStopwatchAnalogAccent } from "@/hooks/use-stopwatch-analog-accent";
 import { useFocusView } from "@/hooks/use-focus-view";
 import { formatDurationForAnnouncement } from "@/lib/timing/format";
 import { StopwatchDisplay } from "./stopwatch-display";
@@ -12,10 +14,14 @@ import { StopwatchControls } from "./stopwatch-controls";
 import { LapList } from "./lap-list";
 import { ShortcutsHint } from "./shortcuts-hint";
 import { DisplayModeToggle } from "./display-mode-toggle";
+import { AnalogFaceSelector } from "@/components/analog/analog-face-selector";
+import { AnalogAccentSelector } from "@/components/analog/analog-accent-selector";
 
 export function StopwatchApp() {
   const stopwatch = useStopwatch();
   const displayMode = useStopwatchDisplayMode();
+  const analogFace = useStopwatchAnalogFace();
+  const analogAccent = useStopwatchAnalogAccent();
   const containerRef = useRef<HTMLDivElement>(null);
   const focusView = useFocusView(containerRef);
 
@@ -52,14 +58,36 @@ export function StopwatchApp() {
       </h1>
 
       {!focusView.isFocusView && (
-        <div className="mt-4">
-          <DisplayModeToggle mode={displayMode.mode} onChange={displayMode.setMode} />
+        <div className="mt-4 flex flex-col items-center gap-2">
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <DisplayModeToggle mode={displayMode.mode} onChange={displayMode.setMode} />
+            {displayMode.mode === "analog" && (
+              <AnalogFaceSelector face={analogFace.face} onChange={analogFace.setFace} ariaLabel="Stopwatch analog face" />
+            )}
+          </div>
+          {/* A second, visually quieter row — kept separate from the mode/
+              face row above rather than squeezed into it, per the approved
+              Phase 6E5.3 placement. */}
+          {displayMode.mode === "analog" && (
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-foreground-muted" aria-hidden="true">
+                Accent
+              </span>
+              <AnalogAccentSelector
+                value={analogAccent.accent}
+                onChange={analogAccent.setAccent}
+                ariaLabel="Stopwatch analog accent"
+              />
+            </div>
+          )}
         </div>
       )}
 
       <StopwatchDisplay
         elapsedMs={stopwatch.elapsedMs}
         mode={displayMode.mode}
+        face={analogFace.face}
+        accent={analogAccent.accent}
         size={focusView.isFocusView ? "focus" : "default"}
       />
 

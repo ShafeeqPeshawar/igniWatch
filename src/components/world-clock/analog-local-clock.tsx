@@ -5,10 +5,15 @@ import { serverClockSnapshot, sharedClockStore } from "@/lib/timing/clock-store"
 import { getZonedClockParts } from "@/lib/timezone/zoned-clock-parts";
 import { formatZoneTime, humanizeTimeZoneLabel, type HourFormat } from "@/lib/timezone/timezone-format";
 import { PrecisionAnalogClock } from "@/components/analog/precision-analog-clock";
+import { MinimalAnalogClock } from "@/components/analog/minimal-analog-clock";
+import { ClassicAnalogClock } from "@/components/analog/classic-analog-clock";
+import { DEFAULT_ANALOG_ACCENT, DEFAULT_ANALOG_FACE, type AnalogAccent, type AnalogFace } from "@/lib/analog/analog-preferences";
 
 type AnalogLocalClockProps = {
   timeZone: string;
   hourFormat: HourFormat;
+  face?: AnalogFace;
+  accent?: AnalogAccent;
 };
 
 // Smaller than the Analog Stopwatch's own tiers (w-64/w-80): the World
@@ -34,7 +39,8 @@ const HERO_SIZE_CLASSES = "w-56 sm:w-[280px]";
  * docs/ARCHITECTURE.md, Phase 6D3).
  *
  * Deliberately receives only stable, discrete props (`timeZone`,
- * `hourFormat`) from `WorldClockApp` — never a RAF-changing timestamp
+ * `hourFormat`, `face` since Phase 6E3, and `accent` since Phase 6E5.4)
+ * from `WorldClockApp` — never a RAF-changing timestamp
  * passed down from the parent, which would defeat the isolation this
  * component exists to provide. It obtains its own high-frequency `now`
  * internally and derives every hand position fresh from that absolute
@@ -50,7 +56,12 @@ const HERO_SIZE_CLASSES = "w-56 sm:w-[280px]";
  * regression boundary for this phase), and a few duplicated lines of
  * static header JSX are preferable to touching it.
  */
-export function AnalogLocalClock({ timeZone, hourFormat }: AnalogLocalClockProps) {
+export function AnalogLocalClock({
+  timeZone,
+  hourFormat,
+  face = DEFAULT_ANALOG_FACE,
+  accent = DEFAULT_ANALOG_ACCENT,
+}: AnalogLocalClockProps) {
   const now = useSyncExternalStore(sharedClockStore.subscribe, sharedClockStore.getSnapshot, serverClockSnapshot);
   const isReady = now > 0;
   const parts = isReady ? getZonedClockParts(now, timeZone) : { hour: 0, minute: 0, second: 0, millisecond: 0 };
@@ -62,8 +73,19 @@ export function AnalogLocalClock({ timeZone, hourFormat }: AnalogLocalClockProps
         <p className="text-sm text-foreground-muted">{humanizeTimeZoneLabel(timeZone)}</p>
       </div>
 
-      <div className={`mt-4 aspect-square ${HERO_SIZE_CLASSES}`}>
-        <PrecisionAnalogClock hour={parts.hour} minute={parts.minute} second={parts.second + parts.millisecond / 1000} />
+      {/* data-analog-accent scopes the Phase 6E5.2 --analog-accent CSS
+          variable to exactly this wrapper — the smallest element
+          containing the analog SVG instrument and nothing else (not the
+          "Local Time" header above it, not the digital companion below
+          it). See docs/ARCHITECTURE.md, Phase 6E5.4. */}
+      <div className={`mt-4 aspect-square ${HERO_SIZE_CLASSES}`} data-analog-accent={accent}>
+        {face === "minimal" ? (
+          <MinimalAnalogClock hour={parts.hour} minute={parts.minute} second={parts.second + parts.millisecond / 1000} />
+        ) : face === "classic" ? (
+          <ClassicAnalogClock hour={parts.hour} minute={parts.minute} second={parts.second + parts.millisecond / 1000} />
+        ) : (
+          <PrecisionAnalogClock hour={parts.hour} minute={parts.minute} second={parts.second + parts.millisecond / 1000} />
+        )}
       </div>
 
       {/* mt-3, not mt-4 — human review (6D4) found the companion slightly

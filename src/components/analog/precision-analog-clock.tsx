@@ -123,7 +123,7 @@ export function PrecisionAnalogClock({ hour, minute, second }: PrecisionAnalogCl
         length={SECOND_HAND_LENGTH}
         strokeWidth={SECOND_HAND_STROKE_WIDTH}
         tailLength={SECOND_HAND_TAIL_LENGTH}
-        className="stroke-accent"
+        className="stroke-analog-accent"
         originX={CENTER}
         originY={CENTER}
       />
@@ -132,7 +132,7 @@ export function PrecisionAnalogClock({ hour, minute, second }: PrecisionAnalogCl
           shared Precision-family detail, not itself what differentiates
           a clock from a stopwatch. */}
       <circle cx={CENTER} cy={CENTER} r={4.5} className="fill-background stroke-foreground-muted" strokeWidth={1.25} />
-      <circle cx={CENTER} cy={CENTER} r={2} className="fill-accent" />
+      <circle cx={CENTER} cy={CENTER} r={2} className="fill-analog-accent" />
     </svg>
   );
 }

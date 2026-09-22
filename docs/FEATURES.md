@@ -115,7 +115,7 @@ This file tracks feature-level scope and status as phases land. Update the statu
 | URL/query-parameter sharing of a conversion | Deferred — not part of the MVP brief |
 | Swap (source ↔ a target) | Deferred — ambiguous with multiple targets; not part of the MVP brief |
 
-## Phase 6 — Design system expansion (in progress)
+## Phase 6 — Design system expansion (Phase 6E complete; Phase 6F not started)
 
 | Feature | Status |
 |---|---|
@@ -123,7 +123,18 @@ This file tracks feature-level scope and status as phases land. Update the statu
 | Precision face SVG foundation (`components/analog/`) | Done — Phase 6B |
 | Analog stopwatch face, wired into `/stopwatch` as a Digital/Analog mode | Done — human-reviewed and approved, Phase 6C checkpoint closed |
 | Analog clock face (World Clock, Local hero only) | Done — Phase 6D2/6D3/6D4 checkpoint closed; human-visually-approved and human-verified hydration-safe in a real browser (persisted display mode, saved locations, hour format all restore correctly after a full reload); saved-city rows remain digital, unmodified |
-| Additional faces (Minimal, Classic) / accent colours | Planned — Phase 6E |
+| `AnalogFace`/`AnalogAccent` domain model + four independent hydration-safe persisted preferences (Stopwatch/World Clock face and accent) | Done — Phase 6E2 |
+| Minimal analog face — World Clock | Done — Phase 6E3/6E3.1; **human-visually-approved and frozen** |
+| Minimal analog face — Stopwatch | Done — Phase 6E3/6E3.1/6E3.2 (includes a restrained, Minimal-specific minute-subdial prototype); **human-visually-approved and frozen** |
+| Precision/Minimal face selector, wired to the Phase 6E2 face stores | Done — Phase 6E3 |
+| World Clock mobile control grouping (city management / display settings / analog customization) | Done — Phase 6E3.3; no analog face geometry changed |
+| Classic analog face — Stopwatch (1-12 numeral ring relabeled 5-60, tapered hands, Classic-specific minute subdial) | Done — Phase 6E4/6E4.1; **human-visually-approved and frozen** (desktop light + mobile) |
+| Classic analog face — World Clock (1-12 numeral ring, tapered hour/minute hands) | Done — Phase 6E4/6E4.1; **human-visually-approved and frozen** (desktop light + mobile) |
+| Face selector exposes Precision / Minimal / Classic | Done — Phase 6E4; three-option mobile fit human-verified at the approved viewport |
+| Analog accent CSS/token foundation (`--analog-accent` semantic axis, Precision Blue/Emerald/Graphite starting values, all six faces migrated to `stroke-analog-accent`/`fill-analog-accent`) | Done — Phase 6E5.2; **human zero-regression spot-check passed** (Ember unchanged on both instruments, no global recolouring) |
+| Accent colour selector UI + wiring — Stopwatch (`AnalogAccentSelector`, four curated swatches, `useStopwatchAnalogAccent`) | Done — Phase 6E5.3; **human real-browser visual review passed** (all four accents on Classic Stopwatch, desktop light, approved without colour changes; selector sizing/selected-ring/spacing approved as-is) |
+| Accent colour selector UI + wiring — World Clock (reuses the same `AnalogAccentSelector`, `useWorldClockAnalogAccent`) | Done — Phase 6E5.4/6E5.5; **human real-browser visual review passed** (desktop: Classic + Precision Blue, Classic + Graphite, both approved, no geometry regression, global brand accent unaffected; mobile: Classic + Precision Blue approved, four-row layout fits cleanly) |
+| **Phase 6E checkpoint** | **COMPLETE** — all three faces and all four accents human-visually-approved on both tools, desktop and mobile; see [ROADMAP.md](ROADMAP.md) |
 | Movable, resizable, lockable widgets | Planned — Phase 6F |
 
 ## Phase 7 — Reminders & Alarms

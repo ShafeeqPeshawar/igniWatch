@@ -155,7 +155,7 @@ export function PrecisionAnalogStopwatch({ elapsedMs }: PrecisionAnalogStopwatch
         length={MAIN_HAND_LENGTH}
         strokeWidth={2}
         tailLength={MAIN_HAND_TAIL_LENGTH}
-        className="stroke-accent"
+        className="stroke-analog-accent"
         originX={MAIN_CENTER}
         originY={MAIN_CENTER}
       />
@@ -164,7 +164,7 @@ export function PrecisionAnalogStopwatch({ elapsedMs }: PrecisionAnalogStopwatch
           hand, with a smaller accent core on top — a restrained upgrade
           from a single flat dot, not an ornamental jewel/crown. */}
       <circle cx={MAIN_CENTER} cy={MAIN_CENTER} r={4.5} className="fill-background stroke-foreground-muted" strokeWidth={1.25} />
-      <circle cx={MAIN_CENTER} cy={MAIN_CENTER} r={2} className="fill-accent" />
+      <circle cx={MAIN_CENTER} cy={MAIN_CENTER} r={2} className="fill-analog-accent" />
     </svg>
   );
 }

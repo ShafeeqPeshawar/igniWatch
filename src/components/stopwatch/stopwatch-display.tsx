@@ -1,6 +1,9 @@
 import { formatDurationForAnnouncement, formatStopwatchTime } from "@/lib/timing/format";
 import { PrecisionAnalogStopwatch } from "@/components/analog/precision-analog-stopwatch";
+import { MinimalAnalogStopwatch } from "@/components/analog/minimal-analog-stopwatch";
+import { ClassicAnalogStopwatch } from "@/components/analog/classic-analog-stopwatch";
 import type { StopwatchDisplayMode } from "@/hooks/use-stopwatch-display-mode";
+import { DEFAULT_ANALOG_ACCENT, DEFAULT_ANALOG_FACE, type AnalogAccent, type AnalogFace } from "@/lib/analog/analog-preferences";
 
 const SWEEP_RADIUS = 92;
 const SWEEP_CIRCUMFERENCE = 2 * Math.PI * SWEEP_RADIUS;
@@ -8,6 +11,8 @@ const SWEEP_CIRCUMFERENCE = 2 * Math.PI * SWEEP_RADIUS;
 type StopwatchDisplayProps = {
   elapsedMs: number;
   mode?: StopwatchDisplayMode;
+  face?: AnalogFace;
+  accent?: AnalogAccent;
   size?: "default" | "focus";
 };
 
@@ -26,9 +31,15 @@ type StopwatchDisplayProps = {
 // (a locale/font change, an hours digit appearing). `width: fit-content`
 // also inherently clamps to the available space in the container, so this
 // never overflows its parent even at the largest text/padding combination.
-export function StopwatchDisplay({ elapsedMs, mode = "digital", size = "default" }: StopwatchDisplayProps) {
+export function StopwatchDisplay({
+  elapsedMs,
+  mode = "digital",
+  face = DEFAULT_ANALOG_FACE,
+  accent = DEFAULT_ANALOG_ACCENT,
+  size = "default",
+}: StopwatchDisplayProps) {
   if (mode === "analog") {
-    return <AnalogStopwatchDisplay elapsedMs={elapsedMs} size={size} />;
+    return <AnalogStopwatchDisplay elapsedMs={elapsedMs} face={face} accent={accent} size={size} />;
   }
 
   const sweepFraction = (elapsedMs % 60_000) / 60_000;
@@ -105,13 +116,34 @@ const ANALOG_DIAL_SIZE_CLASSES: Record<"default" | "focus", string> = {
 // this resolves to the browser's ui-monospace/SFMono-Regular/Menlo/
 // Consolas stack with no new dependency and no change to Digital mode's
 // hero digits or any other tool's typography).
-function AnalogStopwatchDisplay({ elapsedMs, size }: { elapsedMs: number; size: "default" | "focus" }) {
+function AnalogStopwatchDisplay({
+  elapsedMs,
+  face,
+  accent,
+  size,
+}: {
+  elapsedMs: number;
+  face: AnalogFace;
+  accent: AnalogAccent;
+  size: "default" | "focus";
+}) {
   const companionTextClasses = size === "focus" ? "text-2xl sm:text-3xl" : "text-xl sm:text-2xl";
 
   return (
     <div className="flex flex-col items-center">
-      <div className={`aspect-square ${ANALOG_DIAL_SIZE_CLASSES[size]}`}>
-        <PrecisionAnalogStopwatch elapsedMs={elapsedMs} />
+      {/* data-analog-accent scopes the Phase 6E5.2 --analog-accent CSS
+          variable to exactly this wrapper — the smallest element
+          containing the analog SVG instrument and nothing else (not the
+          digital companion below it, not any control). See
+          docs/ARCHITECTURE.md, Phase 6E5.3. */}
+      <div className={`aspect-square ${ANALOG_DIAL_SIZE_CLASSES[size]}`} data-analog-accent={accent}>
+        {face === "minimal" ? (
+          <MinimalAnalogStopwatch elapsedMs={elapsedMs} />
+        ) : face === "classic" ? (
+          <ClassicAnalogStopwatch elapsedMs={elapsedMs} />
+        ) : (
+          <PrecisionAnalogStopwatch elapsedMs={elapsedMs} />
+        )}
       </div>
       <p
         className={`mt-4 whitespace-nowrap font-mono font-medium tabular-nums tracking-tight text-foreground ${companionTextClasses}`}

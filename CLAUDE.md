@@ -10,7 +10,7 @@ Full product vision: [docs/PRODUCT.md](docs/PRODUCT.md)
 
 ## Status
 
-Phase 1 ("Foundation & Design System"), Phase 2 ("Stopwatch"), Phase 3 ("Countdown Timer"), Phase 4 ("Pomodoro Timer"), and Phase 5 ("World Clock" and "Time Zone Converter") are complete: `/world-clock` and `/time-zone-converter` have both passed human visual/interaction review and are checkpointed. Phase 6 ("Design system expansion") is in progress: the Phase 6B/6C analog-stopwatch checkpoint (`/stopwatch`'s Digital/Analog display-mode toggle, backed by the Precision face) and the Phase 6D analog-world-clock checkpoint (`/world-clock`'s Local-hero Digital/Analog toggle, backed by the same Precision family, saved cities remaining digital) are both complete — both human-visually-approved and, for their persisted display-mode/saved-location/hour-format state, human-verified hydration-safe in a real browser after a full reload. Phase 6E (additional faces/accents) and 6F (Focus-workspace movement/resize/lock) remain not started. See [docs/ROADMAP.md](docs/ROADMAP.md).
+Phase 1 ("Foundation & Design System"), Phase 2 ("Stopwatch"), Phase 3 ("Countdown Timer"), Phase 4 ("Pomodoro Timer"), and Phase 5 ("World Clock" and "Time Zone Converter") are complete: `/world-clock` and `/time-zone-converter` have both passed human visual/interaction review and are checkpointed. **Phase 6E ("Design system expansion — analog faces and accent colours") is now COMPLETE.** Three analog faces — Precision, Minimal, Classic — are implemented and human-visually-approved/frozen on both `/stopwatch` and `/world-clock` (desktop, mobile, light, dark). Four curated analog accent colours — Ember, Precision Blue, Emerald, Graphite — are implemented on a scoped, analog-instrument-only CSS axis (`--analog-accent`, via a `data-analog-accent` attribute — never the site-wide `--accent`), independently persisted per tool and per preference (face vs. accent), and human-real-browser-visually-approved on both Stopwatch and World Clock. All of this is human-verified hydration-safe (`useSyncExternalStore`-based stores, deterministic server snapshots, explicit-write-only persistence — the same pattern proven since Phase 6D3.1). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full phase-by-phase history. Phase 6F (Focus-workspace movement/resize/lock) has not started. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Tech stack
 
@@ -49,14 +49,15 @@ src/
     world-clock/  # /world-clock UI: app, local hero, location list/row, Add City search, hour-format toggle, SEO content
     converter/    # /time-zone-converter UI: app, source panel, time input, location search dialog, ambiguous/nonexistent notices, result list/row, SEO content
     audio/        # SoundMenu — shared popover between Countdown and Pomodoro
-    analog/       # Precision-face SVG primitives (dial, hand) + the assembled analog stopwatch face — wired into /stopwatch's Analog mode (Phase 6C), human-reviewed and approved
-  hooks/          # use-stopwatch, use-countdown, use-pomodoro, use-world-clock, use-time-zone-converter, use-stopwatch-display-mode, use-{stopwatch,countdown,pomodoro}-shortcuts, use-focus-view (shared), use-completion-sound
+    analog/       # AnalogHand, PrecisionDial/PrecisionAnalogStopwatch/PrecisionAnalogClock, MinimalDial/MinimalAnalogStopwatch/MinimalAnalogClock, ClassicHand/ClassicDial/ClassicAnalogStopwatch/ClassicAnalogClock (all human-approved, frozen), AnalogFaceSelector (Precision/Minimal/Classic), AnalogAccentSelector (Ember/Precision Blue/Emerald/Graphite swatches) — all wired to both Stopwatch and World Clock, human-approved, frozen (Phase 6E complete)
+  hooks/          # use-stopwatch, use-countdown, use-pomodoro, use-world-clock, use-time-zone-converter, use-{stopwatch,world-clock}-display-mode, use-{stopwatch,world-clock}-analog-{face,accent} (independent, hydration-safe, all wired), persisted-preference-store.ts (shared factory), use-{stopwatch,countdown,pomodoro}-shortcuts, use-focus-view (shared), use-completion-sound
   lib/
     site-config.ts
     timing/       # framework-independent, unit-tested domain logic: stopwatch.ts, countdown.ts, pomodoro.ts, format.ts, clock-store.ts (shared), angle.ts, analog-stopwatch.ts, clock-hands.ts (Phase 6B hand-angle geometry, now driving /stopwatch's Analog mode)
     audio/        # Web Audio completion-sound synthesis (no assets, no dependency on lib/timing)
     dom/          # isTypingTarget — shared by all three shortcut hooks
-    timezone/     # city directory, Intl-based formatting/DST utilities, saved-location domain model (backs /world-clock); wall-time.ts, converter-target.ts, converter-source.ts, default-wall-time.ts (backs /time-zone-converter)
+    timezone/     # city directory, Intl-based formatting/DST utilities, saved-location domain model (backs /world-clock); wall-time.ts, converter-target.ts, converter-source.ts, default-wall-time.ts (backs /time-zone-converter); zoned-clock-parts.ts (backs the World Clock analog face)
+    analog/       # analog-preferences.ts (Phase 6E2): AnalogFace/AnalogAccent domain types + pure resolvers — no rendering, no React
     storage/      # minimal safe-localStorage wrapper, used by use-world-clock.ts (other tools keep their existing inline approach)
 ```
 
