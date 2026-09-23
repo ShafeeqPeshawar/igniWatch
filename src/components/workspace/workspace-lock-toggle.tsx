@@ -21,7 +21,8 @@ export function WorkspaceLockToggle({ locked, onToggle }: WorkspaceLockTogglePro
     <button
       type="button"
       aria-pressed={locked}
-      aria-label={locked ? "Unlock stopwatch position and size" : "Lock stopwatch position and size"}
+      aria-label={locked ? "Unlock workspace" : "Lock workspace"}
+      title={locked ? "Unlock workspace" : "Lock workspace"}
       onClick={onToggle}
       className={`${WORKSPACE_CONTROL_BUTTON_CLASSES} -top-7 -right-7`}
     >

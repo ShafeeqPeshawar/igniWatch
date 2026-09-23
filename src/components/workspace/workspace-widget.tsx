@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
 import {
   resolveEffectiveGeometry,
   resolvePixelPosition,
@@ -11,8 +19,13 @@ import {
 } from "@/lib/workspace/workspace-geometry";
 import {
   computeGeometryAfterDrag,
+  computeGeometryAfterKeyboardMove,
+  computeGeometryAfterKeyboardResize,
   computeGeometryAfterResize,
   resolveResetWorkspaceState,
+  WORKSPACE_KEYBOARD_STEP_PX,
+  WORKSPACE_KEYBOARD_STEP_PX_LARGE,
+  type WorkspaceKeyboardDirection,
 } from "@/lib/workspace/workspace-interaction";
 import { WorkspaceDragHandle } from "./workspace-drag-handle";
 import { WorkspaceResizeHandle } from "./workspace-resize-handle";
@@ -139,6 +152,24 @@ type WorkspaceWidgetProps = {
  * regardless of whatever was last resized/persisted on a desktop
  * session — mobile's presentation can never inherit a desktop-sized
  * instrument.
+ *
+ * **Keyboard Move/Resize (Phase 6F5).** The Move/Resize handles below are
+ * plain focusable `<button>`s (never hidden below `sm`, same as the
+ * pointer-driven handles they double as) that additionally respond to
+ * arrow keys via `handleDragKeyDown`/`handleResizeKeyDown`. Unlike a
+ * pointer gesture, a key press is a single discrete action, not a stream
+ * of `pointermove` events — so there is no ref-tracked gesture, no RAF
+ * coalescing, and no live direct-DOM write for the keyboard path at all;
+ * each press computes its result once (via
+ * `computeGeometryAfterKeyboardMove`/`computeGeometryAfterKeyboardResize`,
+ * `lib/workspace/workspace-interaction.ts`) from the same `effective`
+ * geometry already driving this render, and commits it immediately
+ * through the same `onWorkspaceChange` the pointer path already calls on
+ * `pointerup` — one authoritative commit path for both input methods,
+ * not a second one. Because these handles are only ever rendered while
+ * `!workspace.locked`, locked workspaces need no separate "ignore
+ * keyboard input" branch — Tab simply can't reach a handle that isn't
+ * there.
  */
 export function WorkspaceWidget({
   workspace,
@@ -260,6 +291,42 @@ export function WorkspaceWidget({
   const handleReset = () => onWorkspaceChange(resolveResetWorkspaceState(workspace, defaultGeometry));
   const handleLockToggle = () => onWorkspaceChange({ ...workspace, locked: !workspace.locked });
 
+  // Keyboard Move/Resize (Phase 6F5): discrete key presses, not a live
+  // gesture — no ref, no RAF, no direct DOM writes. Each successful press
+  // computes the next geometry from the current *effective* geometry (the
+  // same value already driving this render's on-screen position/size) and
+  // commits it straight through `onWorkspaceChange`, exactly the single
+  // commit-per-action pointer gestures already use on `pointerup`. Locked
+  // widgets never render these handles at all (see below), so there is no
+  // separate "ignore key presses while locked" branch to get wrong.
+  const keyToDirection = (key: string): WorkspaceKeyboardDirection | null => {
+    if (key === "ArrowLeft") return "left";
+    if (key === "ArrowRight") return "right";
+    if (key === "ArrowUp") return "up";
+    if (key === "ArrowDown") return "down";
+    return null;
+  };
+
+  const handleDragKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    const direction = keyToDirection(event.key);
+    if (!direction) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const stepPx = event.shiftKey ? WORKSPACE_KEYBOARD_STEP_PX_LARGE : WORKSPACE_KEYBOARD_STEP_PX;
+    const nextGeometry = computeGeometryAfterKeyboardMove(effective, bounds, direction, stepPx);
+    onWorkspaceChange({ ...workspace, geometry: nextGeometry });
+  };
+
+  const handleResizeKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    const direction = keyToDirection(event.key);
+    if (!direction) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const stepPx = event.shiftKey ? WORKSPACE_KEYBOARD_STEP_PX_LARGE : WORKSPACE_KEYBOARD_STEP_PX;
+    const nextGeometry = computeGeometryAfterKeyboardResize(effective, bounds, constraints, direction, stepPx);
+    onWorkspaceChange({ ...workspace, geometry: nextGeometry });
+  };
+
   return (
     <div
       ref={rootRef}
@@ -277,12 +344,14 @@ export function WorkspaceWidget({
             onPointerMove={updateGesture}
             onPointerUp={endGesture}
             onPointerCancel={endGesture}
+            onKeyDown={handleDragKeyDown}
           />
           <WorkspaceResizeHandle
             onPointerDown={handleResizePointerDown}
             onPointerMove={updateGesture}
             onPointerUp={endGesture}
             onPointerCancel={endGesture}
+            onKeyDown={handleResizeKeyDown}
           />
         </>
       )}

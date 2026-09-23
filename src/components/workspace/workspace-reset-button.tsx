@@ -22,7 +22,8 @@ export function WorkspaceResetButton({ onReset }: WorkspaceResetButtonProps) {
   return (
     <button
       type="button"
-      aria-label="Reset stopwatch layout to default position and size"
+      aria-label="Reset workspace layout"
+      title="Reset workspace layout"
       onClick={onReset}
       className={`${WORKSPACE_CONTROL_BUTTON_CLASSES} -bottom-7 -left-7`}
     >

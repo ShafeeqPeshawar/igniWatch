@@ -6,7 +6,10 @@
  * in this codebase. No React, no DOM, no Pointer Events — a gesture
  * handler passes plain pixel deltas in and gets a plain `WidgetGeometry`
  * back, so both functions stay trivially unit-testable with literal
- * numbers.
+ * numbers. `computeGeometryAfterKeyboardMove`/`computeGeometryAfterKeyboardResize`
+ * (Phase 6F5) reuse `computeGeometryAfterDrag`/`computeGeometryAfterResize`
+ * themselves rather than duplicating their math — see their own doc
+ * comments below.
  */
 
 import {
@@ -112,4 +115,65 @@ export function resolveResetWorkspaceState(
   defaultGeometry: WidgetGeometry,
 ): StopwatchWorkspaceState {
   return { geometry: defaultGeometry, locked: current.locked };
+}
+
+/**
+ * Keyboard Move/Resize (Phase 6F5) — discrete pixel steps, not a live
+ * gesture, so there is no RAF/pointer machinery here at all: each
+ * keypress is its own one-shot "gesture" of exactly `stepPx`, computed
+ * and committed immediately by the caller. Deliberately reuses
+ * `computeGeometryAfterDrag`/`computeGeometryAfterResize` rather than
+ * duplicating their clamping — a keyboard step is just a drag/resize
+ * gesture whose start-to-end delta happens to be a fixed pixel amount
+ * instead of wherever the pointer travelled.
+ */
+export type WorkspaceKeyboardDirection = "left" | "right" | "up" | "down";
+
+export const WORKSPACE_KEYBOARD_STEP_PX = 10;
+export const WORKSPACE_KEYBOARD_STEP_PX_LARGE = 50;
+
+/** Move never touches width/height — only the direction changes which axis the step applies to, and its sign. */
+export function computeGeometryAfterKeyboardMove(
+  startGeometry: WidgetGeometry,
+  bounds: WorkspaceBounds,
+  direction: WorkspaceKeyboardDirection,
+  stepPx: number,
+): WidgetGeometry {
+  const deltaXPx = direction === "left" ? -stepPx : direction === "right" ? stepPx : 0;
+  const deltaYPx = direction === "up" ? -stepPx : direction === "down" ? stepPx : 0;
+  return computeGeometryAfterDrag(startGeometry, bounds, deltaXPx, deltaYPx);
+}
+
+/**
+ * Resize direction convention: left/up decrease, right/down increase.
+ * For an unlocked (Digital) widget this maps directly onto independent
+ * width/height deltas — left/right move only width, up/down move only
+ * height — exactly like `computeGeometryAfterResize`'s existing pointer
+ * behaviour. For an aspect-locked (Analog) widget there is only one true
+ * degree of freedom, so the *same* signed step is passed for both
+ * width and height rather than just one axis: `computeGeometryAfterResize`
+ * already averages its two delta arguments when `lockAspectRatio` is
+ * set, and averaging `stepPx` with itself yields `stepPx` — the whole
+ * requested step is applied to the square's one side length, not half
+ * of it (which is what passing a single-axis delta through the same
+ * averaging would have produced).
+ */
+export function computeGeometryAfterKeyboardResize(
+  startGeometry: WidgetGeometry,
+  bounds: WorkspaceBounds,
+  constraints: WidgetConstraints,
+  direction: WorkspaceKeyboardDirection,
+  stepPx: number,
+): WidgetGeometry {
+  const sign = direction === "left" || direction === "up" ? -1 : 1;
+  const signedStep = sign * stepPx;
+
+  if (constraints.lockAspectRatio) {
+    return computeGeometryAfterResize(startGeometry, bounds, constraints, signedStep, signedStep);
+  }
+
+  const isHorizontal = direction === "left" || direction === "right";
+  const deltaWidthPx = isHorizontal ? signedStep : 0;
+  const deltaHeightPx = isHorizontal ? 0 : signedStep;
+  return computeGeometryAfterResize(startGeometry, bounds, constraints, deltaWidthPx, deltaHeightPx);
 }
