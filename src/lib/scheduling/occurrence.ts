@@ -1,0 +1,324 @@
+/**
+ * Occurrence resolution for the scheduling domain (Phase 7B) — pure
+ * functions that turn a `RecurrenceRule` plus a reference instant/IANA
+ * zone into a concrete occurrence, built entirely on the existing,
+ * unmodified `resolveWallTime`/`currentWallTimeParts`
+ * (`lib/timezone/wall-time.ts`) and `Weekday`/`CalendarDate`
+ * (`scheduled-item.ts`). No new DST/timezone-offset math of any kind —
+ * every ambiguous/nonexistent decision below is a choice of *which
+ * already-computed, already-verified `resolveWallTime` candidate to
+ * use*, per the Phase 7A-approved policies.
+ *
+ * Two directions, answering two different questions, built on one shared
+ * internal walker:
+ *
+ * - `getNextOccurrence(definition, afterInstant, timeZone)` — "when does
+ *   this next fire, strictly after `afterInstant`?" (forward-looking;
+ *   the "View next occurrence" MVP capability's eventual data source).
+ * - `getMostRecentOccurrenceAtOrBefore(definition, referenceInstant,
+ *   timeZone)` — "what is the single most recent occurrence at or before
+ *   `referenceInstant`?" (backward-looking; `due-resolution.ts`'s only
+ *   consumer). This exists specifically because of the "IMPORTANT
+ *   RECURRING MISSED-ITEM PROBLEM" Phase 7A flagged: due/missed
+ *   reconciliation must never walk through — or persist — weeks of
+ *   historical occurrences for a long-enabled recurring alarm. Both
+ *   directions are bounded to at most 8 candidate calendar dates
+ *   (`daily`: today/yesterday or today/tomorrow; `weekly`: at most one
+ *   full week either direction) — never proportional to how long a
+ *   definition has existed.
+ *
+ * Neither function reads `enabled` — occurrence math is agnostic to
+ * whether the definition is currently active; that gating is
+ * `due-resolution.ts`'s job, not this module's.
+ *
+ * **Creation-existence boundary (Phase 7B.1).** Both search directions
+ * additionally require `instant >= definition.createdAt` — intrinsically,
+ * inside the shared `resolveByRule` walker, for *every* recurrence type,
+ * not as an optional filter a caller could forget to apply. This is what
+ * makes it structurally impossible for a newly-created recurring item
+ * (e.g. a daily 07:30 alarm created at 15:00) to resolve *today's*
+ * already-passed 07:30 and surface it as Missed — the walker simply never
+ * returns an occurrence earlier than the definition's own existence.
+ * `createScheduledItem` below is the sanctioned way to produce a
+ * definition with the correct `createdAt` baked in from the start, so no
+ * caller ever needs to "pre-seed `lastHandledOccurrenceKey` with the
+ * previous occurrence" — that workaround is superseded entirely by this
+ * boundary and must not be reintroduced.
+ *
+ * **Exact-tie boundary, chosen and tested explicitly:** `>=` is
+ * **inclusive** — an occurrence at the exact same instant as `createdAt`
+ * *is* eligible. Chosen as the least-surprising option: if a user creates
+ * an alarm for a wall-clock time that happens to be the literal current
+ * moment, the alarm firing right away reads as correct behaviour, not as
+ * a skipped occurrence lost to a millisecond-precision tie no human could
+ * ever deliberately aim for. This mirrors the same "ties resolve in
+ * favour of firing" choice `due-resolution.ts`'s own grace-window
+ * boundary already makes (exactly-at-the-boundary is Due, not Missed).
+ */
+
+import { currentWallTimeParts, resolveWallTime } from "@/lib/timezone/wall-time";
+import type { CompletionSoundId } from "@/lib/audio/completion-sounds";
+import type { RingDurationId } from "@/lib/audio/alarm-schedule";
+import {
+  WEEKDAY_ORDER,
+  isValidRecurrenceRule,
+  normalizeLabel,
+  type CalendarDate,
+  type RecurrenceRule,
+  type ScheduledItemDefinition,
+  type ScheduledItemKind,
+  type Weekday,
+} from "./scheduled-item";
+
+/** The maximum number of candidate calendar dates either search direction ever inspects for a `"weekly"` rule — a full week guarantees hitting every weekday at least once. */
+const MAX_WEEKLY_SEARCH_DAYS = 7;
+
+export type OccurrenceResult = { status: "occurrence"; instant: number; key: string } | { status: "none" };
+
+/**
+ * `(definitionId, occurrenceInstant)` — deterministic, serializable,
+ * equality-comparable via `===`. Two different occurrences of the *same*
+ * definition can never collide (recurrence only ever advances forward);
+ * two *different* definitions never collide even if their instants
+ * happen to coincide, since the id is embedded. Labels are deliberately
+ * never part of identity — editing a label must not change which
+ * occurrence is "the same" one.
+ *
+ * **Deliberately opaque (audited, Phase 7B.1):** every consumer in this
+ * codebase only ever *constructs* a key (here), *persists* it
+ * (`lastHandledOccurrenceKey`), or *compares* it with `===`
+ * (`due-resolution.ts`) — nothing anywhere parses a key back into its
+ * `definitionId`/`occurrenceInstant` parts. Because of that, the `:`
+ * delimiter never needs to be unambiguous against characters that might
+ * legally appear inside a caller-supplied `id` — there is nothing to
+ * disambiguate. If a future caller ever needs to parse a key, this
+ * comment is the signal to revisit the representation (e.g. a delimiter
+ * that cannot appear in a `crypto.randomUUID()`-shaped id, or a
+ * structured `{definitionId, occurrenceInstant}` tuple instead of a
+ * string) rather than assuming today's opaque string stays safe to split
+ * on `:`.
+ */
+export function occurrenceKey(definitionId: string, occurrenceInstant: number): string {
+  return `${definitionId}:${occurrenceInstant}`;
+}
+
+/** Pure Gregorian-calendar date arithmetic (never a timezone/instant resolution) — used only to step to a neighbouring calendar date before that date's wall-clock reading is resolved through `resolveWallTime`. */
+function addDays(date: CalendarDate, deltaDays: number): CalendarDate {
+  const utcMs = Date.UTC(date.year, date.month - 1, date.day) + deltaDays * 86_400_000;
+  const stepped = new Date(utcMs);
+  return { year: stepped.getUTCFullYear(), month: stepped.getUTCMonth() + 1, day: stepped.getUTCDate() };
+}
+
+/** Same reasoning as `addDays` — pure calendar-day-of-week arithmetic, unrelated to any real timezone/DST resolution. `WEEKDAY_ORDER[0]` is Monday; `Date#getUTCDay()` returns Sunday=0, hence the `(day + 6) % 7` rotation. */
+function weekdayOf(date: CalendarDate): Weekday {
+  const jsDay = new Date(Date.UTC(date.year, date.month - 1, date.day)).getUTCDay();
+  return WEEKDAY_ORDER[(jsDay + 6) % 7];
+}
+
+/**
+ * Resolves one wall-clock `{hour, minute}` reading on one specific
+ * calendar date, applying the Phase 7A-approved DST policies:
+ * - `"exact"` → that instant.
+ * - `"ambiguous"` (fall-back hour, read twice) → the **earlier**
+ *   candidate (`resolveWallTime`'s own `candidates` array is sorted
+ *   ascending by instant) — an occurrence fires once, never twice, never
+ *   "an hour late."
+ * - `"nonexistent"` (spring-forward gap) → `transitionInstant` itself —
+ *   the exact moment the clocks jump forward is precisely the first
+ *   instant `skippedTo`'s wall-clock reading is showing, so firing there
+ *   *is* "use the existing skippedTo/next-valid resolution."
+ * - `"invalid"` → `null`, defensively (a validated definition should
+ *   never produce this; this only guards a stored `"once"` date so old
+ *   it now falls outside `resolveWallTime`'s supported year range).
+ */
+function resolveWallClockInstant(hour: number, minute: number, date: CalendarDate, timeZone: string): number | null {
+  const resolution = resolveWallTime({ year: date.year, month: date.month, day: date.day, hour, minute }, timeZone);
+  if (resolution.status === "exact") return resolution.instant;
+  if (resolution.status === "ambiguous") return resolution.candidates[0].instant;
+  if (resolution.status === "nonexistent") return resolution.transitionInstant;
+  return null;
+}
+
+type Candidate = { instant: number };
+
+function searchWallClockRule(
+  rule: { hour: number; minute: number; days?: readonly Weekday[] },
+  anchorDate: CalendarDate,
+  timeZone: string,
+  direction: 1 | -1,
+  accept: (instant: number) => boolean,
+): Candidate | null {
+  const maxOffset = rule.days ? MAX_WEEKLY_SEARCH_DAYS : 1;
+  for (let offset = 0; offset <= maxOffset; offset++) {
+    const candidateDate = addDays(anchorDate, direction * offset);
+    if (rule.days && !rule.days.includes(weekdayOf(candidateDate))) continue;
+    const instant = resolveWallClockInstant(rule.hour, rule.minute, candidateDate, timeZone);
+    if (instant !== null && accept(instant)) return { instant };
+  }
+  return null;
+}
+
+function resolveByRule(
+  definition: ScheduledItemDefinition,
+  referenceInstant: number,
+  timeZone: string,
+  direction: 1 | -1,
+  accept: (instant: number) => boolean,
+): Candidate | null {
+  const rule: RecurrenceRule = definition.recurrence;
+
+  if (rule.type === "relative") {
+    return accept(rule.targetInstant) ? { instant: rule.targetInstant } : null;
+  }
+
+  if (rule.type === "once") {
+    const instant = resolveWallClockInstant(rule.hour, rule.minute, rule.date, timeZone);
+    return instant !== null && accept(instant) ? { instant } : null;
+  }
+
+  const anchorDate = currentWallTimeParts(timeZone, referenceInstant);
+  const anchor: CalendarDate = { year: anchorDate.year, month: anchorDate.month, day: anchorDate.day };
+
+  if (rule.type === "daily") {
+    return searchWallClockRule({ hour: rule.hour, minute: rule.minute }, anchor, timeZone, direction, accept);
+  }
+
+  // "weekly" — covers both "weekdays" (Mon-Fri) and "selected days" presets.
+  return searchWallClockRule({ hour: rule.hour, minute: rule.minute, days: rule.days }, anchor, timeZone, direction, accept);
+}
+
+/**
+ * The next occurrence strictly after `afterInstant`, and never earlier
+ * than `definition.createdAt` (see the module comment). For `"once"`:
+ * the single stored occurrence *only if* it's still in the future — a
+ * one-time item whose resolved time has already passed never "rolls
+ * into tomorrow"; it simply has no next occurrence (it becomes
+ * `due-resolution.ts`'s concern instead, via
+ * `getMostRecentOccurrenceAtOrBefore`, not this function).
+ */
+export function getNextOccurrence(definition: ScheduledItemDefinition, afterInstant: number, timeZone: string): OccurrenceResult {
+  const found = resolveByRule(
+    definition,
+    afterInstant,
+    timeZone,
+    1,
+    (instant) => instant > afterInstant && instant >= definition.createdAt,
+  );
+  if (found === null) return { status: "none" };
+  return { status: "occurrence", instant: found.instant, key: occurrenceKey(definition.id, found.instant) };
+}
+
+/**
+ * The single most recent occurrence at or before `referenceInstant`, and
+ * never earlier than `definition.createdAt` — the only function
+ * `due-resolution.ts` needs, and specifically what keeps a long-enabled
+ * recurring alarm from ever requiring an unbounded backward scan: bounded
+ * to at most 8 candidate calendar dates, regardless of how long the
+ * definition has existed. The `createdAt` floor is what additionally
+ * guarantees a *newly*-enabled definition can never resolve an occurrence
+ * that predates its own existence, no matter how far back the underlying
+ * recurrence rule would otherwise mathematically extend.
+ */
+export function getMostRecentOccurrenceAtOrBefore(
+  definition: ScheduledItemDefinition,
+  referenceInstant: number,
+  timeZone: string,
+): OccurrenceResult {
+  const found = resolveByRule(
+    definition,
+    referenceInstant,
+    timeZone,
+    -1,
+    (instant) => instant <= referenceInstant && instant >= definition.createdAt,
+  );
+  if (found === null) return { status: "none" };
+  return { status: "occurrence", instant: found.instant, key: occurrenceKey(definition.id, found.instant) };
+}
+
+// --- Creation ------------------------------------------------------------
+
+export type CreateScheduledItemInput = {
+  id: string;
+  kind: ScheduledItemKind;
+  /** Raw, un-trimmed — `createScheduledItem` applies `normalizeLabel` itself. */
+  label: string;
+  recurrence: RecurrenceRule;
+  /** Defaults to `true` — a newly created item starts active unless the caller says otherwise. */
+  enabled?: boolean;
+  soundId?: CompletionSoundId;
+  ringDuration?: RingDurationId;
+  /** Defaults to `false`. */
+  notify?: boolean;
+};
+
+export type CreateScheduledItemResult =
+  | { ok: true; definition: ScheduledItemDefinition }
+  | { ok: false; reason: "empty-label" | "invalid-recurrence" | "occurrence-before-creation" };
+
+/**
+ * The sanctioned way to construct a brand-new `ScheduledItemDefinition` —
+ * takes raw user input plus the current instant/device zone, returns a
+ * canonical, valid definition with `createdAt` correctly baked in and
+ * `lastHandledOccurrenceKey` always `null`. A future UI caller needs to
+ * know nothing about the creation-boundary mechanism at all (in
+ * particular, never "pre-seed `lastHandledOccurrenceKey` with the
+ * previous occurrence" — the `createdAt` floor on the two functions above
+ * makes that unnecessary).
+ *
+ * Validates two things beyond `isValidRecurrenceRule`'s structural check:
+ * a Reminder's label must be non-empty after trimming (`normalizeLabel`),
+ * and — deliberately only for `"once"`/`"relative"`, the two *single*-
+ * occurrence recurrence types — the resolved occurrence must not already
+ * be strictly before `createdAt`. This is a UX-oriented rejection, not
+ * the thing that actually enforces the guarantee (the intrinsic floor in
+ * `getNextOccurrence`/`getMostRecentOccurrenceAtOrBefore` does that
+ * unconditionally, for every recurrence type, even if this validation
+ * were somehow bypassed) — its purpose is to give a legitimate creation
+ * flow an immediate, actionable reason instead of silently accepting an
+ * item that could otherwise sit in storage forever, structurally unable
+ * to ever become due. `"daily"`/`"weekly"` rules have no single fixed
+ * occurrence to check against `createdAt` at creation time — the floor
+ * alone is sufficient and correct for them (their very next occurrence is
+ * always in the future relative to `createdAt`, by construction).
+ *
+ * This is entirely separate from **persistence loading**
+ * (`persistence.ts`'s `resolveStoredScheduledItems`), which must — and
+ * does — remain tolerant of a legitimately-persisted historical
+ * `"once"`/`"relative"` item whose occurrence has since naturally moved
+ * into the past; that item's `createdAt` was, by construction, at or
+ * before its own occurrence when it was *originally* created, so the
+ * floor above never excludes it, and it correctly resolves as Missed
+ * (once) rather than being silently unloadable.
+ */
+export function createScheduledItem(input: CreateScheduledItemInput, createdAt: number, timeZone: string): CreateScheduledItemResult {
+  const normalized = normalizeLabel(input.kind, input.label);
+  if (!normalized.ok) return { ok: false, reason: "empty-label" };
+
+  if (!isValidRecurrenceRule(input.recurrence)) return { ok: false, reason: "invalid-recurrence" };
+
+  if (input.recurrence.type === "relative") {
+    if (input.recurrence.targetInstant < createdAt) return { ok: false, reason: "occurrence-before-creation" };
+  }
+
+  if (input.recurrence.type === "once") {
+    const instant = resolveWallClockInstant(input.recurrence.hour, input.recurrence.minute, input.recurrence.date, timeZone);
+    if (instant === null) return { ok: false, reason: "invalid-recurrence" };
+    if (instant < createdAt) return { ok: false, reason: "occurrence-before-creation" };
+  }
+
+  return {
+    ok: true,
+    definition: {
+      id: input.id,
+      kind: input.kind,
+      label: normalized.label,
+      recurrence: input.recurrence,
+      enabled: input.enabled ?? true,
+      soundId: input.soundId,
+      ringDuration: input.ringDuration,
+      notify: input.notify ?? false,
+      createdAt,
+      lastHandledOccurrenceKey: null,
+    },
+  };
+}

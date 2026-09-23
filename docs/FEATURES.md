@@ -143,12 +143,16 @@ This file tracks feature-level scope and status as phases land. Update the statu
 | **Phase 6F checkpoint** | **COMPLETE** — 6F1 (planning) through 6F5 (keyboard control & accessibility) are all implemented and human-approved for both Digital and Analog, pointer- and keyboard-operable; see [ROADMAP.md](ROADMAP.md) |
 | Countdown/Pomodoro Focus Workspace | Not started — deliberately deferred pending a future decision to extend beyond Stopwatch; not part of Phase 6F's approved scope |
 
-## Phase 7 — Reminders & Alarms
+## Phase 7 — Reminders & Alarms (7A planning COMPLETE and human-approved; 7B/7B.1 scheduling/persistence domain COMPLETE and human-approved; no user-facing feature exists yet)
 
 | Feature | Status |
 |---|---|
-| Reminders and alarms | Planned |
-| Notification permission flow with fallback | Planned |
+| Product + architecture plan (Alarm/Reminder definitions, shared `lib/scheduling/` domain model, three-way time model incl. relative reminders, occurrence identity, multi-due coordinator, browser-reality limitations, persistence schema, notification/audio-reuse boundary, route/nav recommendation, staged 7B-7F sequence) | **Done — Phase 7A**, human-approved; see [ROADMAP.md](ROADMAP.md)/[ARCHITECTURE.md](ARCHITECTURE.md). No code, no dependency, no route added |
+| Scheduling + persistence domain foundation (`src/lib/scheduling/`: `RecurrenceRule`, occurrence identity, bounded next-occurrence/most-recent-occurrence resolution built on the unmodified `resolveWallTime`, 5-minute-grace due/missed reconciliation, versioned/defensively-parsed persistence schema, an immutable `createdAt` creation-existence boundary, and the `createScheduledItem` creation helper) | **COMPLETE — Phase 7B, hardened by 7B.1, fully human-approved** (lint/typecheck/124 tests/build all pass). No route, no UI, no dependency, no audio/Notification code — see [ARCHITECTURE.md](ARCHITECTURE.md) |
+| Alarms — user-facing (one-time, daily, weekdays, selected-days; sound/ring-duration reuse — 30s default, matching Countdown; enable/disable; individually-dismissible missed-occurrence grace window) | Planned — Phase 7C |
+| Notification permission flow with fallback | Planned — Phase 7D |
+| Reminders — user-facing (message/task-driven, short-relative "in N minutes") | Planned — Phase 7E |
+| Snooze | **Approved deferral** beyond MVP — not implemented 7B-7F; see [ARCHITECTURE.md](ARCHITECTURE.md) |
 
 ## Phase 8 — Ambient sounds
 
