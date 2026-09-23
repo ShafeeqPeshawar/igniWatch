@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { resolveWallTime } from "@/lib/timezone/wall-time";
-import { createScheduledItem, getMostRecentOccurrenceAtOrBefore, getNextOccurrence, occurrenceKey } from "./occurrence";
+import { createScheduledItem, getMostRecentOccurrenceAtOrBefore, getNextOccurrence, occurrenceKey, updateScheduledItem } from "./occurrence";
 import type { ScheduledItemDefinition } from "./scheduled-item";
 
 // Confirmed by wall-time.test.ts's own fixtures (getDayRelationship assertions
@@ -27,6 +27,7 @@ function makeDefinition(overrides: Partial<ScheduledItemDefinition> = {}): Sched
     enabled: true,
     notify: false,
     createdAt: LONG_AGO,
+    scheduleEffectiveFrom: null,
     lastHandledOccurrenceKey: null,
     ...overrides,
   };
@@ -453,6 +454,7 @@ describe("createScheduledItem", () => {
       ringDuration: undefined,
       notify: false,
       createdAt,
+      scheduleEffectiveFrom: null,
       lastHandledOccurrenceKey: null,
     });
   });
@@ -493,5 +495,200 @@ describe("createScheduledItem", () => {
     if (!created.ok) return;
     const result = getMostRecentOccurrenceAtOrBefore(created.definition, createdAt, TIME_ZONE);
     expect(result).toEqual({ status: "none" });
+  });
+});
+
+describe("updateScheduledItem", () => {
+  const original: ScheduledItemDefinition = {
+    id: "existing-1",
+    kind: "alarm",
+    label: "Original label",
+    recurrence: { type: "daily", hour: 7, minute: 30 },
+    enabled: false, // deliberately false, to prove edit never touches it
+    notify: false,
+    createdAt: LONG_AGO,
+    scheduleEffectiveFrom: null,
+    lastHandledOccurrenceKey: "existing-1:123456",
+  };
+
+  it("preserves id, createdAt, enabled, and lastHandledOccurrenceKey unchanged", () => {
+    const result = updateScheduledItem(
+      original,
+      { label: "New label", recurrence: { type: "daily", hour: 8, minute: 0 } },
+      Date.UTC(2026, 5, 15, 12, 0, 0),
+      TIME_ZONE,
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.definition.id).toBe(original.id);
+    expect(result.definition.createdAt).toBe(original.createdAt);
+    expect(result.definition.enabled).toBe(original.enabled);
+    expect(result.definition.lastHandledOccurrenceKey).toBe(original.lastHandledOccurrenceKey);
+  });
+
+  it("rejects an empty Reminder label", () => {
+    const reminder = { ...original, kind: "reminder" as const, label: "call back" };
+    const result = updateScheduledItem(reminder, { label: "   ", recurrence: reminder.recurrence }, Date.now(), TIME_ZONE);
+    expect(result).toEqual({ ok: false, reason: "empty-label" });
+  });
+
+  it("rejects a structurally invalid recurrence rule", () => {
+    const result = updateScheduledItem(
+      original,
+      { label: "x", recurrence: { type: "daily", hour: 99, minute: 0 } },
+      Date.now(),
+      TIME_ZONE,
+    );
+    expect(result).toEqual({ ok: false, reason: "invalid-recurrence" });
+  });
+
+  it("rejects an edited one-time occurrence that resolves before the edit instant", () => {
+    const editedAt = Date.UTC(2026, 5, 15, 12, 0, 0);
+    const result = updateScheduledItem(
+      original,
+      { label: "x", recurrence: { type: "once", date: { year: 2026, month: 6, day: 15 }, hour: 7, minute: 0 } },
+      editedAt, // 12:00 — after the requested 07:00 that same day
+      TIME_ZONE,
+    );
+    expect(result).toEqual({ ok: false, reason: "occurrence-before-creation" });
+  });
+
+  it("accepts an edited one-time occurrence that resolves at or after the edit instant", () => {
+    const editedAt = Date.UTC(2026, 5, 15, 12, 0, 0);
+    const result = updateScheduledItem(
+      original,
+      { label: "x", recurrence: { type: "once", date: { year: 2026, month: 6, day: 15 }, hour: 20, minute: 0 } },
+      editedAt,
+      TIME_ZONE,
+    );
+    expect(result.ok).toBe(true);
+  });
+
+  it("trims the label and applies sound/ring-duration/notify updates", () => {
+    const result = updateScheduledItem(
+      original,
+      { label: "  Padded  ", recurrence: original.recurrence, soundId: "bell", ringDuration: "10s", notify: true },
+      Date.now(),
+      TIME_ZONE,
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.definition.label).toBe("Padded");
+    expect(result.definition.soundId).toBe("bell");
+    expect(result.definition.ringDuration).toBe("10s");
+    expect(result.definition.notify).toBe(true);
+  });
+
+  describe("scheduleEffectiveFrom (the edit-boundary fix)", () => {
+    it("stays null when only the label/sound/ring-duration/notify change, recurrence untouched", () => {
+      const result = updateScheduledItem(
+        original,
+        { label: "New label", recurrence: original.recurrence, soundId: "bell", notify: true },
+        Date.UTC(2026, 5, 15, 12, 0, 0),
+        TIME_ZONE,
+      );
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.definition.scheduleEffectiveFrom).toBeNull();
+    });
+
+    it("stays null when the recurrence is re-submitted but is structurally identical", () => {
+      const weekly: ScheduledItemDefinition = { ...original, recurrence: { type: "weekly", days: ["mon", "wed"], hour: 8, minute: 0 } };
+      const result = updateScheduledItem(
+        weekly,
+        { label: weekly.label, recurrence: { type: "weekly", days: ["wed", "mon"], hour: 8, minute: 0 } }, // same days, different input order
+        Date.UTC(2026, 5, 15, 12, 0, 0),
+        TIME_ZONE,
+      );
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.definition.scheduleEffectiveFrom).toBeNull();
+    });
+
+    it("is set to editedAt when the recurrence genuinely changes", () => {
+      const editedAt = Date.UTC(2026, 5, 15, 12, 0, 0);
+      const result = updateScheduledItem(
+        original,
+        { label: original.label, recurrence: { type: "daily", hour: 9, minute: 0 } },
+        editedAt,
+        TIME_ZONE,
+      );
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.definition.scheduleEffectiveFrom).toBe(editedAt);
+    });
+  });
+
+  it("a pure label-only edit (recurrence unchanged) preserves id/createdAt/lastHandledOccurrenceKey, leaves scheduleEffectiveFrom null, and persists the new label — the full Phase 7C1 required-checks matrix in one place", () => {
+    const result = updateScheduledItem(
+      original,
+      { label: "Evening Test", recurrence: original.recurrence },
+      Date.UTC(2026, 5, 15, 12, 0, 0),
+      TIME_ZONE,
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.definition.id).toBe(original.id);
+    expect(result.definition.createdAt).toBe(original.createdAt);
+    expect(result.definition.lastHandledOccurrenceKey).toBe(original.lastHandledOccurrenceKey);
+    expect(result.definition.scheduleEffectiveFrom).toBeNull();
+    expect(result.definition.label).toBe("Evening Test");
+  });
+
+  describe("scheduleEffectiveFrom (subsequent edits)", () => {
+    it("moves forward on a second recurrence edit rather than keeping the first edit's instant", () => {
+      const firstEdit = Date.UTC(2026, 5, 15, 12, 0, 0);
+      const firstResult = updateScheduledItem(original, { label: "x", recurrence: { type: "daily", hour: 9, minute: 0 } }, firstEdit, TIME_ZONE);
+      expect(firstResult.ok).toBe(true);
+      if (!firstResult.ok) return;
+
+      const secondEdit = Date.UTC(2026, 5, 16, 8, 0, 0);
+      const secondResult = updateScheduledItem(
+        firstResult.definition,
+        { label: "x", recurrence: { type: "daily", hour: 10, minute: 0 } },
+        secondEdit,
+        TIME_ZONE,
+      );
+      expect(secondResult.ok).toBe(true);
+      if (!secondResult.ok) return;
+      expect(secondResult.definition.scheduleEffectiveFrom).toBe(secondEdit);
+    });
+  });
+
+  describe("end-to-end: editing to an earlier time today must not immediately manufacture a Missed occurrence", () => {
+    it("editing a daily alarm from 20:00 to 09:00 at 09:15 does not surface today's 09:00 as due or missed", () => {
+      const editedAt = Date.UTC(2026, 5, 15, 8, 15, 0); // 09:15 local (BST, +60)
+      const startingDefinition: ScheduledItemDefinition = {
+        ...original,
+        enabled: true,
+        recurrence: { type: "daily", hour: 20, minute: 0 },
+      };
+
+      const edited = updateScheduledItem(startingDefinition, { label: "x", recurrence: { type: "daily", hour: 9, minute: 0 } }, editedAt, TIME_ZONE);
+      expect(edited.ok).toBe(true);
+      if (!edited.ok) return;
+
+      const result = getMostRecentOccurrenceAtOrBefore(edited.definition, editedAt, TIME_ZONE);
+      expect(result).toEqual({ status: "none" });
+    });
+
+    it("the same edited alarm correctly becomes due at tomorrow's 09:00", () => {
+      const editedAt = Date.UTC(2026, 5, 15, 8, 15, 0);
+      const startingDefinition: ScheduledItemDefinition = {
+        ...original,
+        enabled: true,
+        recurrence: { type: "daily", hour: 20, minute: 0 },
+      };
+      const edited = updateScheduledItem(startingDefinition, { label: "x", recurrence: { type: "daily", hour: 9, minute: 0 } }, editedAt, TIME_ZONE);
+      expect(edited.ok).toBe(true);
+      if (!edited.ok) return;
+
+      const tomorrow = resolveWallTime({ year: 2026, month: 6, day: 16, hour: 9, minute: 0 }, TIME_ZONE);
+      expect(tomorrow.status).toBe("exact");
+      if (tomorrow.status !== "exact") return;
+
+      const result = getMostRecentOccurrenceAtOrBefore(edited.definition, tomorrow.instant, TIME_ZONE);
+      expect(result).toEqual({ status: "occurrence", instant: tomorrow.instant, key: occurrenceKey(edited.definition.id, tomorrow.instant) });
+    });
   });
 });

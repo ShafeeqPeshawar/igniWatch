@@ -111,8 +111,11 @@ function resolveStoredRecurrenceRule(raw: unknown): RecurrenceRule | null {
  * other than the literal boolean `true` (the same single-branch-fallback
  * shape `resolveStoredWorkspaceState` already uses elsewhere in this
  * codebase); `soundId`/`ringDuration` fall back to `undefined`;
- * `lastHandledOccurrenceKey` falls back to `null` — none of these last
- * four ever cause item rejection on their own.
+ * `lastHandledOccurrenceKey` falls back to `null`; `scheduleEffectiveFrom`
+ * (Phase 7C1) falls back to `null` for anything other than a finite
+ * number — none of these last five ever cause item rejection on their
+ * own. A `null`/absent `scheduleEffectiveFrom` is the ordinary,
+ * never-edited case, not a data-loss signal.
  *
  * `createdAt` is deliberately **not** cross-checked against `recurrence`
  * here (e.g. "is this once-item's occurrence before its own
@@ -148,6 +151,7 @@ function resolveStoredDefinition(raw: unknown): ScheduledItemDefinition | null {
     ringDuration: resolveStoredRingDurationOverride(candidate.ringDuration),
     notify: candidate.notify === true,
     createdAt: candidate.createdAt,
+    scheduleEffectiveFrom: isFiniteNumber(candidate.scheduleEffectiveFrom) ? candidate.scheduleEffectiveFrom : null,
     lastHandledOccurrenceKey: typeof candidate.lastHandledOccurrenceKey === "string" ? candidate.lastHandledOccurrenceKey : null,
   };
 }

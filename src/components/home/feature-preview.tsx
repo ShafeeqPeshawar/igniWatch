@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeftRight, Focus, Globe2, Hourglass, Timer } from "lucide-react";
+import { AlarmClock, ArrowLeftRight, Focus, Globe2, Hourglass, Timer } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Container } from "@/components/ui/container";
 
@@ -34,6 +34,12 @@ const categories = [
     description: "Convert a date and time between cities, DST included.",
     href: "/time-zone-converter",
   },
+  {
+    icon: AlarmClock,
+    label: "Alarms",
+    description: "Once, daily, weekday, or custom recurring alarms.",
+    href: "/alarms",
+  },
 ] as const;
 
 export function FeaturePreview() {
@@ -44,8 +50,8 @@ export function FeaturePreview() {
           What&apos;s coming to igniWatch
         </h2>
         <p className="mt-2 max-w-2xl text-foreground-muted">
-          The stopwatch, countdown timer, Pomodoro timer, world clock, and
-          time zone converter are live. More tools are in active
+          The stopwatch, countdown timer, Pomodoro timer, world clock, time
+          zone converter, and alarms are live. More tools are in active
           development, each getting its own focused, fast, fully
           accessible page.
         </p>

@@ -9,6 +9,8 @@ type TimeInputProps = {
   hourFormat: HourFormat;
   onChangeHour: (hour: number | null) => void;
   onChangeMinute: (minute: number | null) => void;
+  /** Focuses the hour field on mount — opt-in, defaults to `false`/unset, so the Converter's existing usage is unaffected. Used by the Alarm form (Phase 7C1) to make Time the dialog's initial focus, reinforcing it as the primary field. */
+  autoFocus?: boolean;
 };
 
 type Period = "AM" | "PM";
@@ -44,7 +46,7 @@ function to24Hour(hour12: number, period: Period): number {
  * field is genuinely empty (mid-edit), which the hook/parent uses to
  * decide whether input is "complete" — never coerced to 0.
  */
-export function TimeInput({ hour, minute, hourFormat, onChangeHour, onChangeMinute }: TimeInputProps) {
+export function TimeInput({ hour, minute, hourFormat, onChangeHour, onChangeMinute, autoFocus }: TimeInputProps) {
   const idBase = useId();
   const is12Hour = hourFormat === "12";
   const display = hour === null ? null : to12Hour(hour);
@@ -93,6 +95,7 @@ export function TimeInput({ hour, minute, hourFormat, onChangeHour, onChangeMinu
           value={displayHour ?? ""}
           onChange={(event) => handleHourChange(event.target.valueAsNumber)}
           placeholder="--"
+          autoFocus={autoFocus}
           className="w-9 bg-transparent text-right font-display text-xl tabular-nums text-foreground focus:outline-none [appearance:textfield] sm:w-10 sm:text-2xl [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         />
         <span aria-hidden="true" className="px-0.5 font-display text-xl text-foreground-muted sm:text-2xl">

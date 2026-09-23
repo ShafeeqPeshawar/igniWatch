@@ -14,6 +14,7 @@ const validAlarm: ScheduledItemDefinition = {
   enabled: true,
   notify: false,
   createdAt: Date.UTC(2000, 0, 1),
+  scheduleEffectiveFrom: null,
   lastHandledOccurrenceKey: null,
 };
 
@@ -27,6 +28,7 @@ const validReminder: ScheduledItemDefinition = {
   ringDuration: "10s",
   notify: true,
   createdAt: Date.UTC(2026, 8, 23, 12, 0, 0),
+  scheduleEffectiveFrom: null,
   lastHandledOccurrenceKey: "reminder-1:1758622800000",
 };
 
@@ -234,5 +236,32 @@ describe("resolveStoredScheduledItems — createdAt (Phase 7B.1)", () => {
 
   it("the schema stays version 1 — createdAt was added directly to v1, not via a migration, since Phase 7B has never shipped", () => {
     expect(SCHEDULED_ITEMS_SCHEMA_VERSION).toBe(1);
+  });
+});
+
+describe("resolveStoredScheduledItems — scheduleEffectiveFrom (Phase 7C1)", () => {
+  it("round-trips a real scheduleEffectiveFrom unchanged", () => {
+    const edited = { ...validAlarm, scheduleEffectiveFrom: Date.UTC(2026, 5, 15, 9, 0, 0) };
+    const result = resolveStoredScheduledItems(serializeScheduledItems([edited]));
+    expect(result[0].scheduleEffectiveFrom).toBe(edited.scheduleEffectiveFrom);
+  });
+
+  it("a missing scheduleEffectiveFrom falls back to null — the ordinary never-edited case, not dropped", () => {
+    const { scheduleEffectiveFrom: _omit, ...withoutField } = validAlarm;
+    void _omit;
+    const payload = JSON.stringify({ version: SCHEDULED_ITEMS_SCHEMA_VERSION, items: [withoutField] });
+    const result = resolveStoredScheduledItems(payload);
+    expect(result).toHaveLength(1);
+    expect(result[0].scheduleEffectiveFrom).toBeNull();
+  });
+
+  it("a non-finite scheduleEffectiveFrom falls back to null rather than dropping the item", () => {
+    const payload = JSON.stringify({
+      version: SCHEDULED_ITEMS_SCHEMA_VERSION,
+      items: [{ ...validAlarm, scheduleEffectiveFrom: "not-a-number" }],
+    });
+    const result = resolveStoredScheduledItems(payload);
+    expect(result).toHaveLength(1);
+    expect(result[0].scheduleEffectiveFrom).toBeNull();
   });
 });

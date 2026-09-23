@@ -45,6 +45,18 @@
  * previous occurrence" — that workaround is superseded entirely by this
  * boundary and must not be reintroduced.
  *
+ * **Edit-existence boundary (Phase 7C1).** The floor both search
+ * directions use is actually `definition.scheduleEffectiveFrom ??
+ * definition.createdAt`, not `createdAt` alone — see that field's own
+ * doc comment in `scheduled-item.ts`. A never-edited definition has
+ * `scheduleEffectiveFrom: null`, so this falls straight through to
+ * `createdAt` and behaves exactly as Phase 7B.1 originally shipped;
+ * only a definition whose recurrence has actually been *edited* (via
+ * `updateScheduledItem` below) gets a later floor, solving the
+ * equivalent problem at edit time that `createdAt` solves at creation
+ * time: editing a daily alarm from 07:30 to 09:00 at 09:15 must not
+ * make the newly-described 09:00 occurrence appear immediately Missed.
+ *
  * **Exact-tie boundary, chosen and tested explicitly:** `>=` is
  * **inclusive** — an occurrence at the exact same instant as `createdAt`
  * *is* eligible. Chosen as the least-surprising option: if a user creates
@@ -63,6 +75,7 @@ import {
   WEEKDAY_ORDER,
   isValidRecurrenceRule,
   normalizeLabel,
+  recurrenceRulesEqual,
   type CalendarDate,
   type RecurrenceRule,
   type ScheduledItemDefinition,
@@ -187,36 +200,37 @@ function resolveByRule(
   return searchWallClockRule({ hour: rule.hour, minute: rule.minute, days: rule.days }, anchor, timeZone, direction, accept);
 }
 
+/** `scheduleEffectiveFrom ?? createdAt` — see the module comment's "Edit-existence boundary" section. The one place this composition happens, so both search directions can never disagree about it. */
+function scheduleFloor(definition: ScheduledItemDefinition): number {
+  return definition.scheduleEffectiveFrom ?? definition.createdAt;
+}
+
 /**
  * The next occurrence strictly after `afterInstant`, and never earlier
- * than `definition.createdAt` (see the module comment). For `"once"`:
- * the single stored occurrence *only if* it's still in the future — a
- * one-time item whose resolved time has already passed never "rolls
- * into tomorrow"; it simply has no next occurrence (it becomes
+ * than `scheduleFloor(definition)` (see the module comment). For
+ * `"once"`: the single stored occurrence *only if* it's still in the
+ * future — a one-time item whose resolved time has already passed never
+ * "rolls into tomorrow"; it simply has no next occurrence (it becomes
  * `due-resolution.ts`'s concern instead, via
  * `getMostRecentOccurrenceAtOrBefore`, not this function).
  */
 export function getNextOccurrence(definition: ScheduledItemDefinition, afterInstant: number, timeZone: string): OccurrenceResult {
-  const found = resolveByRule(
-    definition,
-    afterInstant,
-    timeZone,
-    1,
-    (instant) => instant > afterInstant && instant >= definition.createdAt,
-  );
+  const floor = scheduleFloor(definition);
+  const found = resolveByRule(definition, afterInstant, timeZone, 1, (instant) => instant > afterInstant && instant >= floor);
   if (found === null) return { status: "none" };
   return { status: "occurrence", instant: found.instant, key: occurrenceKey(definition.id, found.instant) };
 }
 
 /**
  * The single most recent occurrence at or before `referenceInstant`, and
- * never earlier than `definition.createdAt` — the only function
+ * never earlier than `scheduleFloor(definition)` — the only function
  * `due-resolution.ts` needs, and specifically what keeps a long-enabled
  * recurring alarm from ever requiring an unbounded backward scan: bounded
  * to at most 8 candidate calendar dates, regardless of how long the
- * definition has existed. The `createdAt` floor is what additionally
- * guarantees a *newly*-enabled definition can never resolve an occurrence
- * that predates its own existence, no matter how far back the underlying
+ * definition has existed. The floor is what additionally guarantees a
+ * *newly*-created or *newly*-edited definition can never resolve an
+ * occurrence that predates its own existence (or, after an edit, its
+ * current recurrence rule), no matter how far back the underlying
  * recurrence rule would otherwise mathematically extend.
  */
 export function getMostRecentOccurrenceAtOrBefore(
@@ -224,12 +238,13 @@ export function getMostRecentOccurrenceAtOrBefore(
   referenceInstant: number,
   timeZone: string,
 ): OccurrenceResult {
+  const floor = scheduleFloor(definition);
   const found = resolveByRule(
     definition,
     referenceInstant,
     timeZone,
     -1,
-    (instant) => instant <= referenceInstant && instant >= definition.createdAt,
+    (instant) => instant <= referenceInstant && instant >= floor,
   );
   if (found === null) return { status: "none" };
   return { status: "occurrence", instant: found.instant, key: occurrenceKey(definition.id, found.instant) };
@@ -290,21 +305,40 @@ export type CreateScheduledItemResult =
  * floor above never excludes it, and it correctly resolves as Missed
  * (once) rather than being silently unloadable.
  */
+/**
+ * Shared by `createScheduledItem` and `updateScheduledItem`: for
+ * `"once"`/`"relative"` rules only (the two single-occurrence types), the
+ * resolved occurrence must not fall strictly before `referenceInstant` —
+ * `createdAt` at creation time, the edit instant at edit time. Returns
+ * `null` on success (nothing to reject), or the exact failure reason.
+ * `"daily"`/`"weekly"` never fail this check — they have no single fixed
+ * occurrence to compare, and the intrinsic `scheduleFloor` guarantees
+ * already cover them (see the module comment).
+ */
+function validateOccurrenceNotBeforeReference(
+  recurrence: RecurrenceRule,
+  referenceInstant: number,
+  timeZone: string,
+): "invalid-recurrence" | "occurrence-before-creation" | null {
+  if (recurrence.type === "relative") {
+    return recurrence.targetInstant < referenceInstant ? "occurrence-before-creation" : null;
+  }
+  if (recurrence.type === "once") {
+    const instant = resolveWallClockInstant(recurrence.hour, recurrence.minute, recurrence.date, timeZone);
+    if (instant === null) return "invalid-recurrence";
+    return instant < referenceInstant ? "occurrence-before-creation" : null;
+  }
+  return null;
+}
+
 export function createScheduledItem(input: CreateScheduledItemInput, createdAt: number, timeZone: string): CreateScheduledItemResult {
   const normalized = normalizeLabel(input.kind, input.label);
   if (!normalized.ok) return { ok: false, reason: "empty-label" };
 
   if (!isValidRecurrenceRule(input.recurrence)) return { ok: false, reason: "invalid-recurrence" };
 
-  if (input.recurrence.type === "relative") {
-    if (input.recurrence.targetInstant < createdAt) return { ok: false, reason: "occurrence-before-creation" };
-  }
-
-  if (input.recurrence.type === "once") {
-    const instant = resolveWallClockInstant(input.recurrence.hour, input.recurrence.minute, input.recurrence.date, timeZone);
-    if (instant === null) return { ok: false, reason: "invalid-recurrence" };
-    if (instant < createdAt) return { ok: false, reason: "occurrence-before-creation" };
-  }
+  const occurrenceIssue = validateOccurrenceNotBeforeReference(input.recurrence, createdAt, timeZone);
+  if (occurrenceIssue !== null) return { ok: false, reason: occurrenceIssue };
 
   return {
     ok: true,
@@ -318,7 +352,80 @@ export function createScheduledItem(input: CreateScheduledItemInput, createdAt: 
       ringDuration: input.ringDuration,
       notify: input.notify ?? false,
       createdAt,
+      scheduleEffectiveFrom: null,
       lastHandledOccurrenceKey: null,
+    },
+  };
+}
+
+// --- Editing (Phase 7C1) --------------------------------------------------
+
+export type UpdateScheduledItemInput = {
+  /** Raw, un-trimmed. */
+  label: string;
+  recurrence: RecurrenceRule;
+  soundId?: CompletionSoundId;
+  ringDuration?: RingDurationId;
+  notify?: boolean;
+};
+
+export type UpdateScheduledItemResult =
+  | { ok: true; definition: ScheduledItemDefinition }
+  | { ok: false; reason: "empty-label" | "invalid-recurrence" | "occurrence-before-creation" };
+
+/**
+ * The sanctioned way to edit an existing `ScheduledItemDefinition` —
+ * owns the edit-time domain correctness the same way `createScheduledItem`
+ * owns creation-time correctness. `id`, `createdAt`, `enabled`, and
+ * `lastHandledOccurrenceKey` are always preserved unchanged (edit is not
+ * delete-and-recreate, and is deliberately *not* the way to enable/
+ * disable — that stays `setEnabled`'s job).
+ *
+ * **The edit-boundary fix:** if — and only if — `input.recurrence` is
+ * structurally different from `existing.recurrence` (via
+ * `recurrenceRulesEqual`), `scheduleEffectiveFrom` is set to `editedAt`.
+ * Editing only the label/sound/ring-duration/notify leaves
+ * `scheduleEffectiveFrom` untouched, since those fields can never newly
+ * describe an occurrence the definition wasn't already scheduled for —
+ * only a recurrence change can do that. This is what stops "edit a daily
+ * alarm from 07:30 to 09:00 at 09:15" from immediately surfacing 09:00
+ * today as Missed: the new floor (09:15) excludes it, and the *next*
+ * relevant occurrence becomes tomorrow's 09:00, exactly as a prospective
+ * edit should behave. `createdAt` itself is never touched — it remains
+ * the original creation instant, not "last edited."
+ *
+ * Applies the identical `"once"`/`"relative"` occurrence-before-reference
+ * check `createScheduledItem` uses, with `editedAt` as the reference
+ * instant instead of `createdAt` — an edit that would describe an
+ * already-past one-time/relative occurrence is rejected the same way a
+ * dead-on-arrival creation would be.
+ */
+export function updateScheduledItem(
+  existing: ScheduledItemDefinition,
+  input: UpdateScheduledItemInput,
+  editedAt: number,
+  timeZone: string,
+): UpdateScheduledItemResult {
+  const normalized = normalizeLabel(existing.kind, input.label);
+  if (!normalized.ok) return { ok: false, reason: "empty-label" };
+
+  if (!isValidRecurrenceRule(input.recurrence)) return { ok: false, reason: "invalid-recurrence" };
+
+  const occurrenceIssue = validateOccurrenceNotBeforeReference(input.recurrence, editedAt, timeZone);
+  if (occurrenceIssue !== null) return { ok: false, reason: occurrenceIssue };
+
+  const recurrenceChanged = !recurrenceRulesEqual(existing.recurrence, input.recurrence);
+
+  return {
+    ok: true,
+    definition: {
+      ...existing,
+      label: normalized.label,
+      recurrence: input.recurrence,
+      soundId: input.soundId,
+      ringDuration: input.ringDuration,
+      notify: input.notify ?? existing.notify,
+      scheduleEffectiveFrom: recurrenceChanged ? editedAt : existing.scheduleEffectiveFrom,
     },
   };
 }

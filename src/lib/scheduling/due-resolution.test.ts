@@ -21,6 +21,7 @@ function makeDefinition(overrides: Partial<ScheduledItemDefinition> = {}): Sched
     enabled: true,
     notify: false,
     createdAt: LONG_AGO,
+    scheduleEffectiveFrom: null,
     lastHandledOccurrenceKey: null,
     ...overrides,
   };

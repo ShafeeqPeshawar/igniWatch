@@ -1,0 +1,146 @@
+/**
+ * Pure display-text formatting for the Phase 7C1 Alarm UI — "Today ·
+ * 18:15", "Tomorrow · 07:30", "Monday · 09:00", "Weekdays", "Mon, Wed,
+ * Fri". Composes the existing, unmodified `lib/timezone/timezone-format.ts`
+ * (`formatZoneTime`) and `lib/timezone/wall-time.ts`
+ * (`currentWallTimeParts`) rather than re-deriving any time/date
+ * formatting of its own — this file only ever decides *which words* to
+ * show around an already-correctly-computed instant, never how to
+ * resolve one. No React, no DOM.
+ */
+
+import { currentWallTimeParts } from "@/lib/timezone/wall-time";
+import { formatZoneTime, type HourFormat } from "@/lib/timezone/timezone-format";
+import { getNextOccurrence } from "./occurrence";
+import { normalizeWeekdays, type RecurrenceRule, type ScheduledItemDefinition, type Weekday } from "./scheduled-item";
+
+const WEEKDAYS_MON_FRI: readonly Weekday[] = ["mon", "tue", "wed", "thu", "fri"];
+
+/** Mon/Tue/Wed/... — exported for the custom-day picker UI (Phase 7C1), which needs the same short labels this module's own recurrence summary uses. */
+export const WEEKDAY_SHORT_LABEL: Record<Weekday, string> = {
+  mon: "Mon",
+  tue: "Tue",
+  wed: "Wed",
+  thu: "Thu",
+  fri: "Fri",
+  sat: "Sat",
+  sun: "Sun",
+};
+
+/** Monday/Tuesday/.../Sunday — exported for the same reason as `WEEKDAY_SHORT_LABEL`, used when exactly one day is selected (see `formatRecurrenceSummary`). */
+export const WEEKDAY_FULL_LABEL: Record<Weekday, string> = {
+  mon: "Monday",
+  tue: "Tuesday",
+  wed: "Wednesday",
+  thu: "Thursday",
+  fri: "Friday",
+  sat: "Saturday",
+  sun: "Sunday",
+};
+
+/**
+ * How many calendar days ahead `occurrenceInstant`'s date is from `now`'s
+ * date, **both read in the same `timeZone`** — never a raw millisecond/
+ * hour division, which would misreport the relationship near a day
+ * boundary (the same reasoning `lib/timezone/timezone-format.ts`'s own
+ * `getDayRelationship` documents, applied here to "days from now" rather
+ * than "which of two zones is ahead").
+ */
+function daysAheadInZone(occurrenceInstant: number, now: number, timeZone: string): number {
+  const occurrenceDate = currentWallTimeParts(timeZone, occurrenceInstant);
+  const nowDate = currentWallTimeParts(timeZone, now);
+  const occurrenceUtcDay = Date.UTC(occurrenceDate.year, occurrenceDate.month - 1, occurrenceDate.day);
+  const nowUtcDay = Date.UTC(nowDate.year, nowDate.month - 1, nowDate.day);
+  return Math.round((occurrenceUtcDay - nowUtcDay) / 86_400_000);
+}
+
+/**
+ * "Today" / "Tomorrow" / "Monday" (2-6 days ahead) / "Sep 30" (a week or
+ * more ahead, or in the past) — the day-relationship word alone, with no
+ * time attached. Exported separately from `formatNextOccurrenceLabel` so
+ * a caller that already renders the time as its own large hero element
+ * (the Alarm page's "next alarm" display) can show the day word without
+ * repeating the time a second time.
+ */
+export function formatNextOccurrenceDayLabel(occurrenceInstant: number, now: number, timeZone: string): string {
+  const daysAhead = daysAheadInZone(occurrenceInstant, now, timeZone);
+  if (daysAhead === 0) return "Today";
+  if (daysAhead === 1) return "Tomorrow";
+  if (daysAhead >= 2 && daysAhead <= 6) {
+    return new Intl.DateTimeFormat("en-US", { timeZone, weekday: "long" }).format(new Date(occurrenceInstant));
+  }
+  return new Intl.DateTimeFormat("en-US", { timeZone, month: "short", day: "numeric" }).format(new Date(occurrenceInstant));
+}
+
+/**
+ * "Today · 18:15" / "Tomorrow · 07:30" / "Monday · 09:00" (2-6 days
+ * ahead) / "Sep 30 · 07:30" (a week or more ahead, or in the past —
+ * deliberately terse rather than a full date, per "avoid verbose
+ * technical timezone text in every row"). The time portion always
+ * respects `hourFormat`, reusing `formatZoneTime` unmodified.
+ */
+export function formatNextOccurrenceLabel(occurrenceInstant: number, now: number, timeZone: string, hourFormat: HourFormat): string {
+  const dayLabel = formatNextOccurrenceDayLabel(occurrenceInstant, now, timeZone);
+  const timeLabel = formatZoneTime(occurrenceInstant, timeZone, hourFormat);
+  return `${dayLabel} · ${timeLabel}`;
+}
+
+/**
+ * "Once" / "Daily" / "Weekdays" / "Mon, Wed, Fri" — a compact, scannable
+ * recurrence summary, never a verbose sentence. Wording deliberately
+ * matches the Add/Edit Alarm form's own Repeat segmented control
+ * (Once/Daily/Weekdays/Custom) so the same recurrence reads identically
+ * whether you're setting it or scanning the list afterward (Phase 7C1
+ * populated-review refinement — "Every day" read as generic dashboard
+ * metadata next to a form that says "Daily"). `"relative"` is handled
+ * defensively (`"One-time"`) even though Phase 7C1's Alarm UI never
+ * produces it — Reminders (Phase 7E) will.
+ */
+export function formatRecurrenceSummary(recurrence: RecurrenceRule): string {
+  switch (recurrence.type) {
+    case "once":
+      return "Once";
+    case "daily":
+      return "Daily";
+    case "relative":
+      return "One-time";
+    case "weekly": {
+      const days = normalizeWeekdays(recurrence.days);
+      if (days.length === 7) return "Daily";
+      if (days.length === 5 && WEEKDAYS_MON_FRI.every((day) => days.includes(day))) return "Weekdays";
+      if (days.length === 1) return WEEKDAY_FULL_LABEL[days[0]];
+      return days.map((day) => WEEKDAY_SHORT_LABEL[day]).join(", ");
+    }
+  }
+}
+
+function pad2(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+/** Formats a plain wall-clock reading (not tied to a specific instant) per the hour-format preference — used for a disabled alarm's bare recurrence time, which has no live next occurrence to speak of. */
+function formatBareClockReading(hour: number, minute: number, hourFormat: HourFormat): string {
+  if (hourFormat === "24") return `${pad2(hour)}:${pad2(minute)}`;
+  const period = hour < 12 ? "AM" : "PM";
+  const hour12 = hour % 12 === 0 ? 12 : hour % 12;
+  return `${hour12}:${pad2(minute)} ${period}`;
+}
+
+/**
+ * The single formatted time an Alarm row (and the delete-confirmation
+ * dialog, Phase 7C1) show as their hero reading: the actual next
+ * occurrence's time for an enabled alarm (the temporally meaningful
+ * reading for something that will really fire), or the bare recurrence
+ * time for a disabled one (which has no live next occurrence). Kept here,
+ * shared, so the row and the delete confirmation can never disagree about
+ * "what time is this alarm" — previously duplicated privately inside
+ * `AlarmRow` before the delete-confirmation dialog needed the same value.
+ */
+export function formatAlarmDisplayTime(alarm: ScheduledItemDefinition, now: number, timeZone: string, hourFormat: HourFormat): string {
+  if (!alarm.enabled) {
+    const rule = alarm.recurrence;
+    return rule.type === "relative" ? "--:--" : formatBareClockReading(rule.hour, rule.minute, hourFormat);
+  }
+  const next = getNextOccurrence(alarm, now - 1, timeZone);
+  return next.status === "occurrence" ? formatZoneTime(next.instant, timeZone, hourFormat) : "--:--";
+}

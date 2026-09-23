@@ -132,6 +132,48 @@ export type RecurrenceRule =
   | { type: "weekly"; days: readonly Weekday[]; hour: number; minute: number }
   | { type: "relative"; targetInstant: number };
 
+/**
+ * Structural equality, not reference equality — two independently-built
+ * `"weekly"` rules with the same days in a different order are still
+ * equal (compared through `normalizeWeekdays`, the same canonicalization
+ * every other weekly comparison in this domain already uses). Used by
+ * `occurrence.ts`'s `updateScheduledItem` to decide whether an edit
+ * actually changed the recurrence (and therefore needs to move
+ * `scheduleEffectiveFrom` forward) — kept here, next to
+ * `isValidRecurrenceRule`, since both are core `RecurrenceRule`
+ * operations, not edit-specific ones.
+ */
+export function recurrenceRulesEqual(a: RecurrenceRule, b: RecurrenceRule): boolean {
+  if (a.type !== b.type) return false;
+  switch (a.type) {
+    case "once": {
+      const other = b as Extract<RecurrenceRule, { type: "once" }>;
+      return (
+        a.hour === other.hour &&
+        a.minute === other.minute &&
+        a.date.year === other.date.year &&
+        a.date.month === other.date.month &&
+        a.date.day === other.date.day
+      );
+    }
+    case "daily": {
+      const other = b as Extract<RecurrenceRule, { type: "daily" }>;
+      return a.hour === other.hour && a.minute === other.minute;
+    }
+    case "weekly": {
+      const other = b as Extract<RecurrenceRule, { type: "weekly" }>;
+      if (a.hour !== other.hour || a.minute !== other.minute) return false;
+      const normalizedA = normalizeWeekdays(a.days);
+      const normalizedB = normalizeWeekdays(other.days);
+      return normalizedA.length === normalizedB.length && normalizedA.every((day, index) => day === normalizedB[index]);
+    }
+    case "relative": {
+      const other = b as Extract<RecurrenceRule, { type: "relative" }>;
+      return a.targetInstant === other.targetInstant;
+    }
+  }
+}
+
 export function isValidRecurrenceRule(rule: RecurrenceRule): boolean {
   switch (rule.type) {
     case "once":
@@ -193,11 +235,33 @@ export type ScheduledItemDefinition = {
    * existed and surface it as Due/Missed. Set once, at creation (see
    * `occurrence.ts`'s `createScheduledItem`), and never changed
    * afterwards — not by `setEnabled`, not by a future edit flow. There
-   * is deliberately no `updatedAt`/audit-metadata sibling field; this
-   * field exists for exactly one purpose, the existence boundary, not
-   * general record-keeping.
+   * is deliberately no generic `updatedAt`/audit-metadata sibling field;
+   * `scheduleEffectiveFrom` below is a second, equally narrow boundary
+   * field for a genuinely different purpose (recurrence-edit
+   * correctness), not general record-keeping.
    */
   createdAt: number;
+  /**
+   * **Phase 7C1.** `null` until the definition's `recurrence` has
+   * actually been edited (via `occurrence.ts`'s `updateScheduledItem`);
+   * from that point on, the instant of the most recent recurrence edit.
+   * Solves the edit-time counterpart of `createdAt`'s creation-boundary
+   * problem: editing a daily alarm's time from 07:30 to 09:00 at 09:15
+   * must not make the newly-described 09:00 occurrence appear
+   * immediately Missed, since that occurrence never existed under the
+   * *old* rule and the definition wasn't scheduled for it before the
+   * edit. `getNextOccurrence`/`getMostRecentOccurrenceAtOrBefore` use
+   * `scheduleEffectiveFrom ?? createdAt` as their floor — a definition
+   * whose recurrence has never been edited behaves exactly as it always
+   * has (falls through to `createdAt`, Phase 7B.1's original,
+   * unmodified guarantee); only an *edited* definition gets the extra,
+   * later floor. This is deliberately **not** a generic `updatedAt`:
+   * editing the label, sound, ring duration, or `notify` alone leaves it
+   * untouched — it only ever moves when the *recurrence* itself
+   * changes, because only a recurrence change can newly describe an
+   * occurrence the definition wasn't previously scheduled for.
+   */
+  scheduleEffectiveFrom: number | null;
   /**
    * The `OccurrenceKey` (see `occurrence.ts`) of the most recently
    * dismissed *or* missed-acknowledged occurrence for this definition —
@@ -235,6 +299,7 @@ export function normalizeLabel(kind: ScheduledItemKind, rawLabel: string): { ok:
  */
 export function isValidScheduledItemDefinition(definition: ScheduledItemDefinition): boolean {
   if (!Number.isFinite(definition.createdAt)) return false;
+  if (definition.scheduleEffectiveFrom !== null && !Number.isFinite(definition.scheduleEffectiveFrom)) return false;
   if (definition.kind === "reminder" && definition.label.trim().length === 0) return false;
   return isValidRecurrenceRule(definition.recurrence);
 }

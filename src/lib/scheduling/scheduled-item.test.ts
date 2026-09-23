@@ -10,6 +10,7 @@ import {
   isWeekday,
   normalizeLabel,
   normalizeWeekdays,
+  recurrenceRulesEqual,
   setEnabled,
   type RecurrenceRule,
   type ScheduledItemDefinition,
@@ -23,6 +24,7 @@ const baseAlarm: ScheduledItemDefinition = {
   enabled: true,
   notify: false,
   createdAt: Date.UTC(2000, 0, 1),
+  scheduleEffectiveFrom: null,
   lastHandledOccurrenceKey: null,
 };
 
@@ -123,6 +125,39 @@ describe("weekday helpers", () => {
   });
 });
 
+describe("recurrenceRulesEqual", () => {
+  it("different types are never equal", () => {
+    expect(recurrenceRulesEqual({ type: "daily", hour: 7, minute: 0 }, { type: "weekly", days: ["mon"], hour: 7, minute: 0 })).toBe(false);
+  });
+
+  it("once rules compare date and time", () => {
+    const a: RecurrenceRule = { type: "once", date: { year: 2026, month: 6, day: 15 }, hour: 7, minute: 0 };
+    const sameDate: RecurrenceRule = { type: "once", date: { year: 2026, month: 6, day: 15 }, hour: 7, minute: 0 };
+    const differentDate: RecurrenceRule = { type: "once", date: { year: 2026, month: 6, day: 16 }, hour: 7, minute: 0 };
+    expect(recurrenceRulesEqual(a, sameDate)).toBe(true);
+    expect(recurrenceRulesEqual(a, differentDate)).toBe(false);
+  });
+
+  it("daily rules compare hour/minute", () => {
+    expect(recurrenceRulesEqual({ type: "daily", hour: 7, minute: 0 }, { type: "daily", hour: 7, minute: 0 })).toBe(true);
+    expect(recurrenceRulesEqual({ type: "daily", hour: 7, minute: 0 }, { type: "daily", hour: 9, minute: 0 })).toBe(false);
+  });
+
+  it("weekly rules compare days regardless of input order (via normalizeWeekdays)", () => {
+    const a: RecurrenceRule = { type: "weekly", days: ["mon", "wed", "fri"], hour: 8, minute: 0 };
+    const reordered: RecurrenceRule = { type: "weekly", days: ["fri", "mon", "wed"], hour: 8, minute: 0 };
+    const differentDays: RecurrenceRule = { type: "weekly", days: ["tue"], hour: 8, minute: 0 };
+    expect(recurrenceRulesEqual(a, reordered)).toBe(true);
+    expect(recurrenceRulesEqual(a, differentDays)).toBe(false);
+  });
+
+  it("relative rules compare targetInstant", () => {
+    const instant = Date.UTC(2026, 8, 23, 12, 0);
+    expect(recurrenceRulesEqual({ type: "relative", targetInstant: instant }, { type: "relative", targetInstant: instant })).toBe(true);
+    expect(recurrenceRulesEqual({ type: "relative", targetInstant: instant }, { type: "relative", targetInstant: instant + 1 })).toBe(false);
+  });
+});
+
 describe("isValidRecurrenceRule", () => {
   it("accepts a valid once rule", () => {
     const rule: RecurrenceRule = { type: "once", date: { year: 2026, month: 9, day: 24 }, hour: 14, minute: 0 };
@@ -177,6 +212,18 @@ describe("isValidScheduledItemDefinition", () => {
   it("a non-finite createdAt is invalid", () => {
     const invalid: ScheduledItemDefinition = { ...baseAlarm, createdAt: NaN };
     expect(isValidScheduledItemDefinition(invalid)).toBe(false);
+  });
+
+  it("a null scheduleEffectiveFrom is valid (the ordinary never-edited case)", () => {
+    expect(isValidScheduledItemDefinition({ ...baseAlarm, scheduleEffectiveFrom: null })).toBe(true);
+  });
+
+  it("a finite scheduleEffectiveFrom is valid", () => {
+    expect(isValidScheduledItemDefinition({ ...baseAlarm, scheduleEffectiveFrom: Date.UTC(2026, 5, 15) })).toBe(true);
+  });
+
+  it("a non-finite (non-null) scheduleEffectiveFrom is invalid", () => {
+    expect(isValidScheduledItemDefinition({ ...baseAlarm, scheduleEffectiveFrom: NaN })).toBe(false);
   });
 });
 

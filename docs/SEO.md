@@ -4,7 +4,7 @@ SEO is a first-class architectural requirement, not an afterthought layered on a
 
 ## Target keywords (illustrative, not exhaustive)
 
-stopwatch, online stopwatch, digital stopwatch, analog stopwatch, countdown timer, online timer, break timer, focus timer, Pomodoro timer, classroom timer, presentation timer, meeting timer, world clock, time zone converter, online clock, analog clock, digital clock.
+stopwatch, online stopwatch, digital stopwatch, analog stopwatch, countdown timer, online timer, break timer, focus timer, Pomodoro timer, classroom timer, presentation timer, meeting timer, world clock, time zone converter, online clock, analog clock, digital clock, online alarm clock, online alarm, browser alarm.
 
 This list will grow as tools are added; it is not the complete keyword strategy and should not be treated as a ceiling.
 
@@ -18,6 +18,7 @@ Each significant tool has its own crawlable, indexable, human-readable URL, for 
 /pomodoro-timer
 /world-clock
 /time-zone-converter
+/alarms
 /classroom-timer
 /presentation-timer
 /meeting-timer
@@ -116,6 +117,18 @@ Later tool pages arrive with their respective feature phases, per the "no thin p
 ## Phase 6C status: `/stopwatch`'s Analog mode
 
 No SEO changes were needed or made. `/stopwatch` remains the single canonical route — no `/analog-stopwatch`, no `/stopwatch/analog`, no analog-specific sitemap entry or supporting content — since Digital/Analog is a client-side display preference, not a distinct page or search intent, exactly matching the "no thin duplicate route" precedent `/focus-timer` already established. The existing metadata and `StopwatchSeoContent` copy ("a precise online stopwatch...") were reviewed and needed no wording update, since neither ever claimed to be digital-only.
+
+## Phase 7C1 status: `/alarms` (Alarm management UI — COMPLETE, human-approved)
+
+Same treatment as the other tools, with one deliberate difference — the route is not yet claiming its own finished-feature status:
+
+- Page-specific title ("Alarms · igniWatch"), meta description, canonical URL (`alternates.canonical: "/alarms"`), Open Graph/Twitter metadata targeting natural phrasing ("online alarm clock," "browser alarm") without stuffing.
+- Added to `sitemap.ts` (priority 0.9, `changeFrequency: "monthly"`, same tier as every other tool route).
+- Single `h1`, the plain product label ("Alarms") — same "visible label ≠ SEO phrasing" split as every other tool.
+- Restrained supporting content (`AlarmsSeoContent`), the same short shape from the start: a brief intro, two `<dt>/<dd>` pairs, a one-line "Useful for" list, reciprocal links to Stopwatch/Countdown/Pomodoro.
+- Added to the homepage `FeaturePreview` tool grid — the same Time Zone Converter precedent, no `primaryNav` item.
+- `/alarms` is the already-approved unified future home for both Alarms and Reminders (Phase 7A) — this sub-phase populates it with Alarm-only content; no `/reminders` route was created, and none should be until Phase 7E.
+- No structured data, no keyword-stuffed variants of "alarm clock."
 
 ## Rendering approach
 
