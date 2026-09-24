@@ -85,6 +85,28 @@ export function acknowledgeOccurrenceInList(
   return list.map((item) => (item.id === id ? acknowledgeOccurrence(item, occurrenceKey) : item));
 }
 
+/**
+ * Acknowledges several occurrences in one pure pass (Phase 7C2.4 Dismiss
+ * All bug fix). Each target is applied via `acknowledgeOccurrenceInList`
+ * against the *result of the previous* target, never against the original
+ * `list` independently — this is the one property that matters: applying
+ * targets independently against the same starting list and keeping only
+ * the last result (which is what a loop of separate `commitAlarms` calls
+ * effectively does, since each call's closure captured the *same*
+ * pre-loop snapshot) silently discards every acknowledgement but the last.
+ * See `useAlarms.acknowledgeOccurrences` for why a batch primitive was
+ * needed here rather than calling the single-target hook method in a loop.
+ */
+export function acknowledgeOccurrencesInList(
+  list: readonly ScheduledItemDefinition[],
+  targets: ReadonlyArray<{ readonly id: string; readonly occurrenceKey: string }>,
+): ScheduledItemDefinition[] {
+  return targets.reduce<ScheduledItemDefinition[]>(
+    (acc, target) => acknowledgeOccurrenceInList(acc, target.id, target.occurrenceKey),
+    [...list],
+  );
+}
+
 export type EarliestUpcomingAlarm = { definition: ScheduledItemDefinition; instant: number };
 
 /**

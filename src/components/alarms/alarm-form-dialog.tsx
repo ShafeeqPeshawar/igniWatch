@@ -5,6 +5,7 @@ import { AlertCircle, X } from "lucide-react";
 import { TimeInput } from "@/components/converter/time-input";
 import { SoundMenu } from "@/components/audio/sound-menu";
 import { useCompletionSound } from "@/hooks/use-completion-sound";
+import { primeAlarmAudio } from "@/hooks/use-alarm-audio-bridge";
 import { getFocusWrapTarget } from "@/hooks/use-focus-view";
 import { WEEKDAY_ORDER, type ScheduledItemDefinition, type Weekday } from "@/lib/scheduling/scheduled-item";
 import type { AddAlarmResult, UpdateAlarmInListResult } from "@/lib/scheduling/alarm-list";
@@ -129,6 +130,13 @@ export function AlarmFormDialog({ mode, initial, hourFormat, localTimeZone, now,
   }
 
   function handleSave() {
+    // Phase 7C2.4 — best-effort priming of the shared calendar-alarm
+    // AudioContext, unconditional (regardless of soundId/enabled state,
+    // before validation) — this click is a real user gesture that
+    // necessarily precedes any future ring. Never blocks save/close:
+    // primeAlarmAudio() itself never throws.
+    primeAlarmAudio();
+
     const recurrence = buildRecurrenceRule({
       mode: recurrenceMode,
       hour,

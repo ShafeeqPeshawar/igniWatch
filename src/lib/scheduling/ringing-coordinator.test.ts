@@ -301,6 +301,98 @@ describe("dismissAll", () => {
   });
 });
 
+describe("Dismiss All via looped dismissOccurrence (Phase 7C2.4 bug regression — this is what useAlarmRuntime's dismissAll actually composes, not the blanket dismissAll above, per planDismissAll's own snapshot-safety doc comment)", () => {
+  const T2 = Date.UTC(2026, 5, 15, 9, 2, 0); // 09:02
+
+  function dismissSnapshot(state: RingingCoordinatorState, keys: readonly string[]): RingingCoordinatorState {
+    return keys.reduce((next, key) => dismissOccurrence(next, key), state);
+  }
+
+  it("Case 1 — A+B snapshot, both dismissed, final active is empty", () => {
+    const state = reconcileDue(createInitialRingingCoordinatorState(), [
+      makeDue("a", T0, { soundId: "bell" }),
+      makeDue("b", T1, { soundId: "digital" }),
+    ]);
+    const targets = planDismissAll(state).map((t) => t.occurrenceKey);
+    const result = dismissSnapshot(state, targets);
+    expect(result.activeDue).toEqual([]);
+    expect(result.currentAudioOwnerKey).toBeNull();
+  });
+
+  it("Case 2 — a concurrent C not in the click-time snapshot survives", () => {
+    const state = reconcileDue(createInitialRingingCoordinatorState(), [
+      makeDue("a", T0, { soundId: "bell" }),
+      makeDue("b", T1, { soundId: "digital" }),
+    ]);
+    const targets = planDismissAll(state).map((t) => t.occurrenceKey); // snapshot taken before C exists
+    const withC = reconcileDue(state, [makeDue("c", T2, { soundId: "chime" })]);
+    const result = dismissSnapshot(withC, targets);
+    expect(result.activeDue.map((o) => o.definitionId)).toEqual(["c"]);
+  });
+
+  it("Case 3 — A owns audio, B queued, Dismiss All leaves owner null", () => {
+    const state = reconcileDue(createInitialRingingCoordinatorState(), [
+      makeDue("a", T0, { soundId: "bell", ringDuration: "30s" }),
+      makeDue("b", T1, { soundId: "digital", ringDuration: "30s" }),
+    ]);
+    expect(state.currentAudioOwnerKey).toBe("a:" + T0); // A owns, B queued
+    const targets = planDismissAll(state).map((t) => t.occurrenceKey);
+    const result = dismissSnapshot(state, targets);
+    expect(result.currentAudioOwnerKey).toBeNull();
+    expect(result.activeDue).toEqual([]);
+  });
+
+  it("Case 4 — A Until Stopped owns audio, B queued, Dismiss All leaves owner null", () => {
+    const activated = reconcileDue(createInitialRingingCoordinatorState(), [
+      makeDue("a", T0, { soundId: "bell", ringDuration: "until-stopped" }),
+    ]);
+    const state = reconcileDue(activated, [makeDue("b", T1, { soundId: "digital" })]);
+    expect(state.currentAudioOwnerKey).toBe("a:" + T0);
+    const targets = planDismissAll(state).map((t) => t.occurrenceKey);
+    const result = dismissSnapshot(state, targets);
+    expect(result.currentAudioOwnerKey).toBeNull();
+    expect(result.activeDue).toEqual([]);
+  });
+
+  it("Case 5 — A and B already silent after natural completion, Dismiss All still clears both", () => {
+    let state = reconcileDue(createInitialRingingCoordinatorState(), [
+      makeDue("a", T0, { soundId: "bell", ringDuration: "10s" }),
+      makeDue("b", T1, { soundId: "digital", ringDuration: "10s" }),
+    ]);
+    state = audioTurnFinished(state, "a:" + T0);
+    state = audioTurnFinished(state, "b:" + T1);
+    expect(state.currentAudioOwnerKey).toBeNull();
+    const targets = planDismissAll(state).map((t) => t.occurrenceKey);
+    const result = dismissSnapshot(state, targets);
+    expect(result.activeDue).toEqual([]);
+  });
+
+  it("Case 6 — individual Dismiss of A leaves B active with correct ownership (unchanged behavior)", () => {
+    const state = reconcileDue(createInitialRingingCoordinatorState(), [
+      makeDue("a", T0, { soundId: "bell" }),
+      makeDue("b", T1, { soundId: "digital" }),
+    ]);
+    const result = dismissOccurrence(state, "a:" + T0);
+    expect(result.activeDue.map((o) => o.definitionId)).toEqual(["b"]);
+    expect(result.currentAudioOwnerKey).toBe("b:" + T1);
+  });
+
+  it("Case 7 — after Dismiss All, neither A nor B can immediately reappear on the next reconciliation (acknowledgement must be reflected before re-checking due-ness — verified at the useAlarms persistence boundary in alarm-list.test.ts; here confirming the coordinator side never re-adds a key still in audioAttemptedKeys even if resolveDueItems mistakenly reported it again)", () => {
+    const state = reconcileDue(createInitialRingingCoordinatorState(), [
+      makeDue("a", T0, { soundId: "bell" }),
+      makeDue("b", T1, { soundId: "digital" }),
+    ]);
+    const targets = planDismissAll(state).map((t) => t.occurrenceKey);
+    const dismissed = dismissSnapshot(state, targets);
+    // Simulates the exact failure mode this bug produced: a stale persisted
+    // list still reports A as due (its acknowledgement was lost) — even in
+    // that scenario, A is re-added silently, never re-promoted, since its
+    // key is still in audioAttemptedKeys from its original activation.
+    const reconciledAgain = reconcileDue(dismissed, [makeDue("a", T0, { soundId: "bell" })]);
+    expect(reconciledAgain.currentAudioOwnerKey).toBeNull();
+  });
+});
+
 describe("audioTurnFinished", () => {
   it("a stale/non-owner key does not disturb the real current owner", () => {
     const state = reconcileDue(createInitialRingingCoordinatorState(), [

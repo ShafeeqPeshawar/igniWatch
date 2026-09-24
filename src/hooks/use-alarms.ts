@@ -3,6 +3,7 @@
 import { useCallback, useState, useSyncExternalStore } from "react";
 import {
   acknowledgeOccurrenceInList,
+  acknowledgeOccurrencesInList,
   addAlarmToList,
   removeAlarmFromList,
   setAlarmEnabledInList,
@@ -201,6 +202,26 @@ export function useAlarms() {
     [alarms],
   );
 
+  /**
+   * Batch counterpart to `acknowledgeOccurrence` (Phase 7C2.4 bug fix) —
+   * acknowledges several occurrences with exactly one `commitAlarms` call,
+   * computed via `acknowledgeOccurrencesInList`'s single correctly-threaded
+   * pass over the current `alarms`. Exists specifically for Dismiss All:
+   * calling the single-target `acknowledgeOccurrence` in a loop was the
+   * actual bug — each call closed over the SAME pre-loop `alarms` snapshot
+   * (an ordinary `useCallback([alarms])` closure, unchanged between
+   * synchronous calls within one event handler), so only the *last* call's
+   * `commitAlarms` write actually stuck, silently discarding every earlier
+   * target's acknowledgement. A no-op for an empty `targets` array.
+   */
+  const acknowledgeOccurrences = useCallback(
+    (targets: ReadonlyArray<{ readonly id: string; readonly occurrenceKey: string }>) => {
+      if (targets.length === 0) return;
+      commitAlarms(acknowledgeOccurrencesInList(alarms, targets));
+    },
+    [alarms],
+  );
+
   const setHourFormat = useCallback((format: HourFormat) => {
     commitHourFormat(format);
   }, []);
@@ -216,6 +237,7 @@ export function useAlarms() {
     removeAlarm,
     setAlarmEnabled,
     acknowledgeOccurrence,
+    acknowledgeOccurrences,
     announcement,
   };
 }

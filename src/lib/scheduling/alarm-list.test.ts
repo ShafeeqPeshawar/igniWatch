@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   acknowledgeOccurrenceInList,
+  acknowledgeOccurrencesInList,
   addAlarmToList,
   findEarliestUpcomingAlarm,
   removeAlarmFromList,
@@ -183,5 +184,64 @@ describe("acknowledgeOccurrenceInList", () => {
     const list = [makeDefinition({ id: "a" })];
     const result = acknowledgeOccurrenceInList(list, "missing", "missing:123456");
     expect(result).toEqual(list);
+  });
+});
+
+describe("acknowledgeOccurrencesInList (Phase 7C2.4 Dismiss All bug regression)", () => {
+  // Human browser testing found Dismiss All with two simultaneously-active
+  // alarms left one of them active after all — traced to `dismissAll`
+  // calling the single-target `acknowledgeOccurrence` hook method twice in
+  // a row, each call closing over the SAME pre-loop `alarms` snapshot, so
+  // the second `commitAlarms` call silently overwrote the first
+  // acknowledgement. This describe block is the regression coverage for
+  // the fix: batching every target into one pure, correctly-threaded pass.
+
+  it("acknowledges every target, not only the last one processed", () => {
+    const list = [makeDefinition({ id: "a", lastHandledOccurrenceKey: null }), makeDefinition({ id: "b", lastHandledOccurrenceKey: null })];
+    const result = acknowledgeOccurrencesInList(list, [
+      { id: "a", occurrenceKey: "a:100" },
+      { id: "b", occurrenceKey: "b:200" },
+    ]);
+    expect(result.find((item) => item.id === "a")!.lastHandledOccurrenceKey).toBe("a:100");
+    expect(result.find((item) => item.id === "b")!.lastHandledOccurrenceKey).toBe("b:200");
+  });
+
+  it("produces the same result regardless of target order", () => {
+    const list = [makeDefinition({ id: "a" }), makeDefinition({ id: "b" })];
+    const forward = acknowledgeOccurrencesInList(list, [
+      { id: "a", occurrenceKey: "a:100" },
+      { id: "b", occurrenceKey: "b:200" },
+    ]);
+    const backward = acknowledgeOccurrencesInList(list, [
+      { id: "b", occurrenceKey: "b:200" },
+      { id: "a", occurrenceKey: "a:100" },
+    ]);
+    expect(forward.find((item) => item.id === "a")!.lastHandledOccurrenceKey).toBe("a:100");
+    expect(forward.find((item) => item.id === "b")!.lastHandledOccurrenceKey).toBe("b:200");
+    expect(backward.find((item) => item.id === "a")!.lastHandledOccurrenceKey).toBe("a:100");
+    expect(backward.find((item) => item.id === "b")!.lastHandledOccurrenceKey).toBe("b:200");
+  });
+
+  it("leaves every other item untouched", () => {
+    const list = [makeDefinition({ id: "a" }), makeDefinition({ id: "b" }), makeDefinition({ id: "c", label: "Keep me" })];
+    const result = acknowledgeOccurrencesInList(list, [
+      { id: "a", occurrenceKey: "a:100" },
+      { id: "b", occurrenceKey: "b:200" },
+    ]);
+    expect(result[2]).toBe(list[2]);
+  });
+
+  it("is a no-op for an empty target list", () => {
+    const list = [makeDefinition({ id: "a" })];
+    expect(acknowledgeOccurrencesInList(list, [])).toEqual(list);
+  });
+
+  it("safely skips a target whose id no longer exists while still acknowledging the rest", () => {
+    const list = [makeDefinition({ id: "a" })];
+    const result = acknowledgeOccurrencesInList(list, [
+      { id: "missing", occurrenceKey: "missing:1" },
+      { id: "a", occurrenceKey: "a:100" },
+    ]);
+    expect(result.find((item) => item.id === "a")!.lastHandledOccurrenceKey).toBe("a:100");
   });
 });

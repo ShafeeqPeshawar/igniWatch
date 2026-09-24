@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import { useAlarms } from "./use-alarms";
 import {
+  audioTurnFinished as coordinatorAudioTurnFinished,
   createInitialRingingCoordinatorState,
   dismissOccurrence as coordinatorDismissOccurrence,
   planDismissAll,
@@ -52,18 +53,17 @@ function createInitialRuntimeState(): RuntimeState {
  * second copy.
  *
  * **Dismiss ordering, deliberate:** both `dismissOccurrence` and
- * `dismissAll` below call `alarms.acknowledgeOccurrence(...)` (persistence)
- * *before* applying the pure coordinator removal. If the coordinator
- * removal happened first, there would be a real window in which a
- * reconciliation pass could still see the occurrence as due
- * (`lastHandledOccurrenceKey` not yet persisted) and union it right back
- * into `activeDue`. Acknowledging first means any reconciliation that
- * follows already excludes it via `resolveDueItems`, so the coordinator
- * transition can never race a re-add. The coordinator removal itself is
- * always applied through `setCoordinatorState`'s *functional* updater form
- * (never a pre-computed replacement state), so it's always re-derived
- * against whatever the true latest coordinator state is, never a
- * potentially-stale closure snapshot.
+ * `dismissAll` below persist acknowledgement *before* applying the pure
+ * coordinator removal. If the coordinator removal happened first, there
+ * would be a real window in which a reconciliation pass could still see
+ * the occurrence as due (`lastHandledOccurrenceKey` not yet persisted) and
+ * union it right back into `activeDue`. Acknowledging first means any
+ * reconciliation that follows already excludes it via `resolveDueItems`,
+ * so the coordinator transition can never race a re-add. The coordinator
+ * removal itself is always applied through `setCoordinatorState`'s
+ * *functional* updater form (never a pre-computed replacement state), so
+ * it's always re-derived against whatever the true latest coordinator
+ * state is, never a potentially-stale closure snapshot.
  *
  * **Dismiss All snapshot safety:** the acknowledgement targets are decided
  * once, via `planDismissAll(coordinatorState)`, against the state as
@@ -72,6 +72,18 @@ function createInitialRuntimeState(): RuntimeState {
  * is never touched by the subsequent removal loop, so it survives. See
  * `planDismissAll`'s own doc comment in `ringing-coordinator.ts` for the
  * full reasoning.
+ *
+ * **Dismiss All persistence, fixed (Phase 7C2.4 bug fix):** `dismissAll`
+ * persists every target with exactly ONE `alarms.acknowledgeOccurrences(...)`
+ * call, never a loop of the single-target `acknowledgeOccurrence`. The
+ * loop form was a real, shipped bug: `acknowledgeOccurrence` is a
+ * `useCallback` closing over one render's `alarms` snapshot, so calling it
+ * twice synchronously in a `for` loop used the *same* stale snapshot both
+ * times — the second call's `commitAlarms` overwrote the first, silently
+ * discarding whichever target was processed first. `acknowledgeOccurrences`
+ * avoids this entirely by computing the whole batch in one pure,
+ * correctly-threaded pass (`acknowledgeOccurrencesInList`) before ever
+ * calling `commitAlarms`.
  */
 export function useAlarmRuntime() {
   const alarms = useAlarms();
@@ -130,9 +142,13 @@ export function useAlarmRuntime() {
 
   const dismissAll = useCallback(() => {
     const targets = planDismissAll(runtimeState.coordinatorState);
-    for (const { definitionId, occurrenceKey } of targets) {
-      alarms.acknowledgeOccurrence(definitionId, occurrenceKey);
-    }
+    // Batched into one `acknowledgeOccurrences` call — calling the
+    // single-target `acknowledgeOccurrence` once per target in a loop was
+    // the actual Dismiss All bug: each call closed over the same pre-loop
+    // `alarms` snapshot, so only the last call's persistence write stuck,
+    // silently losing every earlier target's acknowledgement (see
+    // `useAlarms.acknowledgeOccurrences`'s own doc comment).
+    alarms.acknowledgeOccurrences(targets.map(({ definitionId, occurrenceKey }) => ({ id: definitionId, occurrenceKey })));
     setRuntimeState((latest) => {
       let next = latest.coordinatorState;
       for (const { occurrenceKey } of targets) {
@@ -142,11 +158,25 @@ export function useAlarmRuntime() {
     });
   }, [runtimeState, alarms]);
 
+  // Phase 7C2.4 — reports that the current audio owner's session finished
+  // on its own (a finite/Once ring naturally completing). Unlike
+  // dismissOccurrence/dismissAll, this never persists anything (natural
+  // completion never implies acknowledgement — see ringing-coordinator.ts's
+  // own doc comment) and needs no pre-computed plan, so it can apply the
+  // pure `audioTurnFinished` directly via a functional update — giving it a
+  // stable identity (empty deps) unlike the two dismiss callbacks above,
+  // which is what lets the audio bridge's effect safely omit it from its
+  // own dependency array without risking a stale closure.
+  const handleAudioTurnFinished = useCallback((occurrenceKey: string) => {
+    setRuntimeState((latest) => ({ ...latest, coordinatorState: coordinatorAudioTurnFinished(latest.coordinatorState, occurrenceKey) }));
+  }, []);
+
   return {
     activeDue: coordinatorState.activeDue,
     currentAudioOwnerKey: coordinatorState.currentAudioOwnerKey,
     dismissOccurrence,
     dismissAll,
+    handleAudioTurnFinished,
     // Additive (Phase 7C2.3): both already computed internally via the
     // same `useAlarms()` call above, at zero extra cost — exposed so
     // `AlarmRingingSurface` can format occurrence times per the shared

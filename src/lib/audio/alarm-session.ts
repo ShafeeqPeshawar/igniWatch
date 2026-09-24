@@ -25,11 +25,25 @@ const REPEAT_INTERVAL_MS = 1500;
  * created lazily on first user gesture) — by the time `start()` is ever
  * actually called (only in response to a countdown completing, which can
  * only happen after Start was clicked), the context will be primed.
+ *
+ * **`onNaturalCompletion` (Phase 7C2.4, additive):** an optional third
+ * `start()` argument, invoked exactly once when the ring duration finishes
+ * on its own — never when explicitly `stop()`'d. Existing two-argument
+ * callers (Countdown/Pomodoro's own `useCompletionSound.startAlarm`) are
+ * completely unaffected: the parameter is optional and this file has no
+ * other new behavior. The callback is plain per-session closure state
+ * (alongside `soundId`/`timeoutId`/`state`) — `start()` always calls
+ * `stop()` first, which clears it, so a stale callback from a previous
+ * session can never survive into a new one; the exactly-once guarantee
+ * inside `playAndScheduleNext` is made obvious by reading-then-clearing the
+ * variable *before* invoking it (see below), not merely by trusting the
+ * call site.
  */
 export function createAlarmSession(getAudioContext: () => AudioContext | null) {
   let state: AlarmState = stopAlarm(startAlarm("once", 0));
   let soundId: CompletionSoundId = "none";
   let timeoutId: ReturnType<typeof setTimeout> | null = null;
+  let onNaturalCompletion: (() => void) | null = null;
 
   function clearPendingTimeout() {
     if (timeoutId !== null) {
@@ -49,15 +63,25 @@ export function createAlarmSession(getAudioContext: () => AudioContext | null) {
 
     if (shouldPlayAgain(state, now)) {
       timeoutId = setTimeout(playAndScheduleNext, REPEAT_INTERVAL_MS);
-    } else {
-      state = stopAlarm(state);
+      return;
     }
+
+    state = stopAlarm(state);
+    // Capture-then-clear-then-invoke: the callback is consumed before it
+    // runs, so even a callback that re-enters this session (e.g. the
+    // ringing-runtime bridge calling `start()` again for the next
+    // occurrence from inside this very callback) can never observe or
+    // trigger a second invocation of this one.
+    const completion = onNaturalCompletion;
+    onNaturalCompletion = null;
+    completion?.();
   }
 
-  function start(nextSoundId: CompletionSoundId, ringDuration: RingDurationId) {
+  function start(nextSoundId: CompletionSoundId, ringDuration: RingDurationId, onComplete?: () => void) {
     stop();
     if (nextSoundId === "none") return;
     soundId = nextSoundId;
+    onNaturalCompletion = onComplete ?? null;
     state = startAlarm(ringDuration, Date.now());
     playAndScheduleNext();
   }
@@ -65,6 +89,7 @@ export function createAlarmSession(getAudioContext: () => AudioContext | null) {
   function stop() {
     clearPendingTimeout();
     state = stopAlarm(state);
+    onNaturalCompletion = null;
   }
 
   function isRinging() {
