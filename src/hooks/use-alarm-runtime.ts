@@ -1,0 +1,157 @@
+"use client";
+
+import { useCallback, useState } from "react";
+import { useAlarms } from "./use-alarms";
+import {
+  createInitialRingingCoordinatorState,
+  dismissOccurrence as coordinatorDismissOccurrence,
+  planDismissAll,
+  planDismissOccurrence,
+  reconcileAlarmRuntime,
+  type RingingCoordinatorState,
+} from "@/lib/scheduling/ringing-coordinator";
+import type { ScheduledItemDefinition } from "@/lib/scheduling/scheduled-item";
+
+type ReconciliationInputs = {
+  now: number;
+  definitions: readonly ScheduledItemDefinition[];
+  localTimeZone: string;
+};
+
+type RuntimeState = {
+  inputs: ReconciliationInputs | null;
+  coordinatorState: RingingCoordinatorState;
+};
+
+function createInitialRuntimeState(): RuntimeState {
+  return { inputs: null, coordinatorState: createInitialRingingCoordinatorState() };
+}
+
+/**
+ * Phase 7C2.2 — the alarm ringing runtime. Owns the in-memory
+ * `RingingCoordinatorState` and drives it from the existing shared alarm
+ * definitions (`useAlarms`) and the existing shared wall clock, entirely
+ * through the already-approved pure functions in `lib/scheduling` — this
+ * hook contains no scheduling logic of its own, only orchestration and the
+ * one imperative persistence side effect Dismiss requires.
+ *
+ * **Must be called from exactly one place** — `AlarmRuntimeHost`, mounted
+ * once at the root layout (`src/app/layout.tsx`) so reconciliation and
+ * (from Phase 7C2.3 onward) the ringing surface survive navigation between
+ * igniWatch routes, not only while `/alarms` itself is open. Coordinator
+ * state lives in a plain `useState` here, not a module-level store like
+ * `useAlarms`'s own `cachedAlarms`: nothing else needs to read it yet (no
+ * ringing UI exists until 7C2.3), and when that UI is built, the simplest
+ * correct design is for it to receive this hook's return value as props
+ * from the same host component, not to call this hook a second time.
+ *
+ * `useAlarms()` is called here too — safely, since its `cachedAlarms`/
+ * `commitAlarms` are already module-level (see that hook's own doc
+ * comment): this call and any other `useAlarms()` call elsewhere (e.g.
+ * `AlarmsApp`) share the exact same underlying data, never a divergent
+ * second copy.
+ *
+ * **Dismiss ordering, deliberate:** both `dismissOccurrence` and
+ * `dismissAll` below call `alarms.acknowledgeOccurrence(...)` (persistence)
+ * *before* applying the pure coordinator removal. If the coordinator
+ * removal happened first, there would be a real window in which a
+ * reconciliation pass could still see the occurrence as due
+ * (`lastHandledOccurrenceKey` not yet persisted) and union it right back
+ * into `activeDue`. Acknowledging first means any reconciliation that
+ * follows already excludes it via `resolveDueItems`, so the coordinator
+ * transition can never race a re-add. The coordinator removal itself is
+ * always applied through `setCoordinatorState`'s *functional* updater form
+ * (never a pre-computed replacement state), so it's always re-derived
+ * against whatever the true latest coordinator state is, never a
+ * potentially-stale closure snapshot.
+ *
+ * **Dismiss All snapshot safety:** the acknowledgement targets are decided
+ * once, via `planDismissAll(coordinatorState)`, against the state as
+ * rendered — never re-read after persistence starts. An occurrence that
+ * only becomes due *after* this snapshot was taken is never included and
+ * is never touched by the subsequent removal loop, so it survives. See
+ * `planDismissAll`'s own doc comment in `ringing-coordinator.ts` for the
+ * full reasoning.
+ */
+export function useAlarmRuntime() {
+  const alarms = useAlarms();
+  const { now, alarms: definitions, localTimeZone } = alarms;
+
+  const [runtimeState, setRuntimeState] = useState<RuntimeState>(createInitialRuntimeState);
+
+  // Reconciles whenever the wall-clock tick (1Hz, via the existing shared
+  // wallClockStore inside useAlarms), the alarm list, or the device
+  // timezone actually changes since the last render — compared directly
+  // here, in the render body, against the previous inputs held in state
+  // (never a ref: this codebase's lint config forbids reading `.current`
+  // during render, since it's unsafe under future compiler-memoized
+  // rendering — state, unlike refs, is always safe to read during render).
+  // This is React's own documented "adjust state while rendering" pattern
+  // (calling setState synchronously during render when a real input change
+  // is detected: https://react.dev/learn/you-might-not-need-an-effect),
+  // deliberately *not* a `useEffect`: reconciliation needs the *previous*
+  // coordinator state to decide what to union in (`reconcileAlarmRuntime`
+  // is a fold, not a pure per-render derivation), which
+  // `react-hooks/set-state-in-effect` correctly flags as unsafe to do
+  // synchronously inside an effect body — the render-time comparison below
+  // avoids that entirely, and avoids the wasted extra paint a
+  // useEffect-based version would cost. `now === 0` is the pre-hydration
+  // sentinel (see clock-store.ts) — nothing to reconcile yet. Never
+  // removes anything here — `reconcileAlarmRuntime` only ever unions in
+  // newly-due occurrences; only explicit Dismiss (below) ever removes one.
+  // Missed occurrences are resolved internally by `resolveDueItems` but
+  // deliberately discarded — Phase 7D owns missed UI/acknowledgement.
+  const { inputs: previousInputs, coordinatorState } = runtimeState;
+  const inputsChanged =
+    now !== 0 &&
+    (previousInputs === null ||
+      previousInputs.now !== now ||
+      previousInputs.definitions !== definitions ||
+      previousInputs.localTimeZone !== localTimeZone);
+
+  if (inputsChanged) {
+    const reconciled = reconcileAlarmRuntime(coordinatorState, definitions, now, localTimeZone);
+    const nextInputs = { now, definitions, localTimeZone };
+    // Only replace `coordinatorState` when the pure transition actually
+    // produced a different one — `reconcileAlarmRuntime` returns the same
+    // reference when nothing changed (e.g. a routine tick with nothing due).
+    setRuntimeState(reconciled === coordinatorState ? { inputs: nextInputs, coordinatorState } : { inputs: nextInputs, coordinatorState: reconciled });
+  }
+
+  const dismissOccurrence = useCallback(
+    (occurrenceKey: string) => {
+      const plan = planDismissOccurrence(runtimeState.coordinatorState, occurrenceKey);
+      if (!plan) return;
+      alarms.acknowledgeOccurrence(plan.definitionId, occurrenceKey);
+      setRuntimeState((latest) => ({ ...latest, coordinatorState: coordinatorDismissOccurrence(latest.coordinatorState, occurrenceKey) }));
+    },
+    [runtimeState, alarms],
+  );
+
+  const dismissAll = useCallback(() => {
+    const targets = planDismissAll(runtimeState.coordinatorState);
+    for (const { definitionId, occurrenceKey } of targets) {
+      alarms.acknowledgeOccurrence(definitionId, occurrenceKey);
+    }
+    setRuntimeState((latest) => {
+      let next = latest.coordinatorState;
+      for (const { occurrenceKey } of targets) {
+        next = coordinatorDismissOccurrence(next, occurrenceKey);
+      }
+      return { ...latest, coordinatorState: next };
+    });
+  }, [runtimeState, alarms]);
+
+  return {
+    activeDue: coordinatorState.activeDue,
+    currentAudioOwnerKey: coordinatorState.currentAudioOwnerKey,
+    dismissOccurrence,
+    dismissAll,
+    // Additive (Phase 7C2.3): both already computed internally via the
+    // same `useAlarms()` call above, at zero extra cost — exposed so
+    // `AlarmRingingSurface` can format occurrence times per the shared
+    // 12/24h preference without a second `useAlarms()` call of its own.
+    hourFormat: alarms.hourFormat,
+    localTimeZone,
+  };
+}

@@ -58,22 +58,34 @@ export function resolveItemOccurrence(
   return { status: "missed", definition, occurrenceInstant: recent.instant, occurrenceKey: recent.key };
 }
 
+/** `OccurrenceResolution` narrowed to its `"due"` variant — exported so callers (Phase 7C2.2's `ringing-coordinator.ts`) can express "an array that is only ever due resolutions" without redeclaring the shape themselves. */
+export type DueOccurrenceResolution = Extract<OccurrenceResolution, { status: "due" }>;
+
+/** `OccurrenceResolution` narrowed to its `"missed"` variant — exported for the same reason, for a future Phase 7D consumer. */
+export type MissedOccurrenceResolution = Extract<OccurrenceResolution, { status: "missed" }>;
+
 /**
  * The one function a scheduler tick calls: partitions every definition
  * into `due`/`missed` (definitions resolving to `"none"` are simply
- * absent from both lists — nothing to do for them right now).
- * `timeZone` is a single shared parameter, not per-definition, matching
- * the Phase 7A-approved "device-timezone-only" MVP decision (no per-item
- * IANA zone).
+ * absent from both lists — nothing to do for them right now). The return
+ * type is statically narrowed to match what the loop below actually
+ * guarantees (every `due` entry has `status: "due"`, every `missed` entry
+ * has `status: "missed"`) — a type-only refinement, no behavior change;
+ * it's what lets a caller like `reconcileAlarmRuntime` (Phase 7C2.2) pass
+ * `due` directly to something expecting only due resolutions, without a
+ * redundant runtime filter re-deriving a fact this function already
+ * guarantees. `timeZone` is a single shared parameter, not per-definition,
+ * matching the Phase 7A-approved "device-timezone-only" MVP decision (no
+ * per-item IANA zone).
  */
 export function resolveDueItems(
   definitions: readonly ScheduledItemDefinition[],
   now: number,
   timeZone: string,
   graceWindowMs: number = GRACE_WINDOW_MS,
-): { due: OccurrenceResolution[]; missed: OccurrenceResolution[] } {
-  const due: OccurrenceResolution[] = [];
-  const missed: OccurrenceResolution[] = [];
+): { due: DueOccurrenceResolution[]; missed: MissedOccurrenceResolution[] } {
+  const due: DueOccurrenceResolution[] = [];
+  const missed: MissedOccurrenceResolution[] = [];
 
   for (const definition of definitions) {
     const resolution = resolveItemOccurrence(definition, now, timeZone, graceWindowMs);

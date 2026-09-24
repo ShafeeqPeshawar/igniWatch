@@ -2,6 +2,7 @@
 
 import { useCallback, useState, useSyncExternalStore } from "react";
 import {
+  acknowledgeOccurrenceInList,
   addAlarmToList,
   removeAlarmFromList,
   setAlarmEnabledInList,
@@ -119,9 +120,20 @@ function generateAlarmId(): string {
  * not the 60Hz `sharedClockStore` the Stopwatch/Countdown use — a
  * "next occurrence" display needs at most whole-minute precision, the
  * same reasoning World Clock's own display already established.
+ *
+ * **Single alarm-definition source, verified (Phase 7C2.2):** `cachedAlarms`/
+ * `alarmListeners`/`commitAlarms` above are module-level, not per-call
+ * instance state — every call to `useAlarms()`, from `/alarms`'s own UI or
+ * from `useAlarmRuntime` (the root-mounted ringing runtime), subscribes to
+ * and mutates the exact same underlying store. There is no second,
+ * divergent copy to keep in sync.
+ *
  * **Phase 7C1 scope note:** this hook is management-UI state only — no
  * due/missed reconciliation, no ringing coordinator, no audio, no
- * Notification API. That's Phase 7C2.
+ * Notification API. **Phase 7C2.2 adds exactly one thing to that:**
+ * `acknowledgeOccurrence`, the persistence half of Dismiss — the ringing
+ * runtime's own due-reconciliation and active-occurrence coordination
+ * live entirely in `useAlarmRuntime`, not here.
  */
 export function useAlarms() {
   const now = useSyncExternalStore(wallClockStore.subscribe, wallClockStore.getSnapshot, serverClockSnapshot);
@@ -171,6 +183,24 @@ export function useAlarms() {
     [alarms],
   );
 
+  /**
+   * Persists acknowledgement of one occurrence (Phase 7C2.2) — the sole
+   * bridge between the ringing runtime's pure `dismissOccurrence`/
+   * `dismissAll` planning and the real, persisted `lastHandledOccurrenceKey`.
+   * A safe no-op if `id` no longer exists (its definition was deleted while
+   * the occurrence was active) — `acknowledgeOccurrenceInList` already
+   * degrades this way, matching `setAlarmEnabled`'s own missing-id
+   * precedent. Deliberately produces no `announcement` — Dismiss isn't a
+   * management-UI action the existing `role="status"` region is meant to
+   * narrate, and no ringing UI exists yet to decide whether it should be.
+   */
+  const acknowledgeOccurrence = useCallback(
+    (id: string, occurrenceKey: string) => {
+      commitAlarms(acknowledgeOccurrenceInList(alarms, id, occurrenceKey));
+    },
+    [alarms],
+  );
+
   const setHourFormat = useCallback((format: HourFormat) => {
     commitHourFormat(format);
   }, []);
@@ -185,6 +215,7 @@ export function useAlarms() {
     updateAlarm,
     removeAlarm,
     setAlarmEnabled,
+    acknowledgeOccurrence,
     announcement,
   };
 }

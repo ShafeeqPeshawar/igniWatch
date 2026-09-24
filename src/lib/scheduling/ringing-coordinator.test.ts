@@ -1,0 +1,522 @@
+import { describe, expect, it } from "vitest";
+import {
+  audioTurnFinished,
+  createInitialRingingCoordinatorState,
+  dismissAll,
+  dismissOccurrence,
+  planDismissAll,
+  planDismissOccurrence,
+  reconcileAlarmRuntime,
+  reconcileDue,
+  type DueOccurrenceResolution,
+  type RingingCoordinatorState,
+} from "./ringing-coordinator";
+import type { CompletionSoundId } from "@/lib/audio/completion-sounds";
+import type { RingDurationId } from "@/lib/audio/alarm-schedule";
+import type { ScheduledItemDefinition } from "./scheduled-item";
+
+const CREATED_AT = Date.UTC(2026, 5, 15, 6, 0, 0);
+
+function makeDefinition(id: string, overrides: Partial<ScheduledItemDefinition> = {}): ScheduledItemDefinition {
+  return {
+    id,
+    kind: "alarm",
+    label: "",
+    recurrence: { type: "daily", hour: 9, minute: 0 },
+    enabled: true,
+    notify: false,
+    createdAt: CREATED_AT,
+    scheduleEffectiveFrom: null,
+    lastHandledOccurrenceKey: null,
+    ...overrides,
+  };
+}
+
+function makeDue(
+  id: string,
+  occurrenceInstant: number,
+  options: { soundId?: CompletionSoundId; ringDuration?: RingDurationId; label?: string } = {},
+): DueOccurrenceResolution {
+  return {
+    status: "due",
+    definition: makeDefinition(id, { soundId: options.soundId, ringDuration: options.ringDuration, label: options.label ?? "" }),
+    occurrenceInstant,
+    occurrenceKey: `${id}:${occurrenceInstant}`,
+  };
+}
+
+const T0 = Date.UTC(2026, 5, 15, 9, 0, 0); // 09:00
+const T1 = Date.UTC(2026, 5, 15, 9, 1, 0); // 09:01
+
+describe("createInitialRingingCoordinatorState", () => {
+  it("starts empty, no owner, no attempted keys", () => {
+    const state = createInitialRingingCoordinatorState();
+    expect(state.activeDue).toEqual([]);
+    expect(state.currentAudioOwnerKey).toBeNull();
+    expect(state.audioAttemptedKeys.size).toBe(0);
+  });
+});
+
+describe("reconcileDue", () => {
+  it("a single due occurrence becomes active and the audio owner", () => {
+    const state = reconcileDue(createInitialRingingCoordinatorState(), [makeDue("a", T0, { soundId: "bell" })]);
+    expect(state.activeDue.map((o) => o.occurrenceKey)).toEqual(["a:" + T0]);
+    expect(state.currentAudioOwnerKey).toBe("a:" + T0);
+    expect(state.audioAttemptedKeys.has("a:" + T0)).toBe(true);
+  });
+
+  it("repeated reconciliation of the same occurrence does not duplicate it", () => {
+    const due = makeDue("a", T0, { soundId: "bell" });
+    let state = reconcileDue(createInitialRingingCoordinatorState(), [due]);
+    state = reconcileDue(state, [due]);
+    state = reconcileDue(state, [due]);
+    expect(state.activeDue).toHaveLength(1);
+    expect(state.currentAudioOwnerKey).toBe(due.occurrenceKey);
+  });
+
+  it("orders active occurrences by occurrenceInstant ascending", () => {
+    const state = reconcileDue(createInitialRingingCoordinatorState(), [
+      makeDue("b", T1, { soundId: "bell" }),
+      makeDue("a", T0, { soundId: "bell" }),
+    ]);
+    expect(state.activeDue.map((o) => o.definitionId)).toEqual(["a", "b"]);
+  });
+
+  it("breaks an exact-instant tie deterministically by occurrenceKey", () => {
+    const stateAB = reconcileDue(createInitialRingingCoordinatorState(), [
+      makeDue("b", T0, { soundId: "bell" }),
+      makeDue("a", T0, { soundId: "digital" }),
+    ]);
+    const stateBA = reconcileDue(createInitialRingingCoordinatorState(), [
+      makeDue("a", T0, { soundId: "digital" }),
+      makeDue("b", T0, { soundId: "bell" }),
+    ]);
+    expect(stateAB.activeDue.map((o) => o.definitionId)).toEqual(["a", "b"]);
+    expect(stateBA.activeDue.map((o) => o.definitionId)).toEqual(["a", "b"]);
+  });
+
+  it("multiple simultaneous occurrences all become active", () => {
+    const state = reconcileDue(createInitialRingingCoordinatorState(), [
+      makeDue("a", T0, { soundId: "bell" }),
+      makeDue("b", T0, { soundId: "digital" }),
+      makeDue("c", T0, { soundId: "chime" }),
+    ]);
+    expect(state.activeDue).toHaveLength(3);
+  });
+
+  it("only the earliest eligible occurrence owns audio", () => {
+    const state = reconcileDue(createInitialRingingCoordinatorState(), [
+      makeDue("b", T1, { soundId: "digital" }),
+      makeDue("a", T0, { soundId: "bell" }),
+    ]);
+    expect(state.currentAudioOwnerKey).toBe("a:" + T0);
+  });
+
+  it("marks the promoted occurrence's audio-attempted state immediately", () => {
+    const state = reconcileDue(createInitialRingingCoordinatorState(), [makeDue("a", T0, { soundId: "bell" })]);
+    expect(state.audioAttemptedKeys.has("a:" + T0)).toBe(true);
+  });
+
+  it("does not remove an active occurrence merely because a later reconcile call omits it", () => {
+    let state = reconcileDue(createInitialRingingCoordinatorState(), [makeDue("a", T0, { soundId: "bell" })]);
+    state = reconcileDue(state, []); // a clock-rollback-like blip: nothing currently reported due
+    expect(state.activeDue.map((o) => o.occurrenceKey)).toEqual(["a:" + T0]);
+  });
+
+  it("does not mutate the caller-provided state object", () => {
+    const initial = createInitialRingingCoordinatorState();
+    const snapshotKeys = [...initial.audioAttemptedKeys];
+    reconcileDue(initial, [makeDue("a", T0, { soundId: "bell" })]);
+    expect(initial.activeDue).toEqual([]);
+    expect([...initial.audioAttemptedKeys]).toEqual(snapshotKeys);
+  });
+});
+
+describe("Sound Off", () => {
+  it("a Sound Off occurrence becomes active but never becomes audio owner", () => {
+    const state = reconcileDue(createInitialRingingCoordinatorState(), [makeDue("a", T0, { soundId: "none" })]);
+    expect(state.activeDue).toHaveLength(1);
+    expect(state.currentAudioOwnerKey).toBeNull();
+    expect(state.audioAttemptedKeys.has("a:" + T0)).toBe(true);
+  });
+
+  it("a Sound Off first candidate is consumed and an audible second candidate is promoted in the same transition", () => {
+    const state = reconcileDue(createInitialRingingCoordinatorState(), [
+      makeDue("a", T0, { soundId: "none" }),
+      makeDue("b", T1, { soundId: "bell" }),
+    ]);
+    expect(state.audioAttemptedKeys.has("a:" + T0)).toBe(true);
+    expect(state.audioAttemptedKeys.has("b:" + T1)).toBe(true);
+    expect(state.currentAudioOwnerKey).toBe("b:" + T1);
+  });
+
+  it("multiple Sound Off occurrences are all consumed without ever leaving an owner", () => {
+    const state = reconcileDue(createInitialRingingCoordinatorState(), [
+      makeDue("a", T0, { soundId: "none" }),
+      makeDue("b", T1, { soundId: "none" }),
+    ]);
+    expect(state.audioAttemptedKeys.has("a:" + T0)).toBe(true);
+    expect(state.audioAttemptedKeys.has("b:" + T1)).toBe(true);
+    expect(state.currentAudioOwnerKey).toBeNull();
+    expect(state.activeDue).toHaveLength(2);
+  });
+});
+
+describe("finite ring-duration sequence (A + B)", () => {
+  function activate(): RingingCoordinatorState {
+    return reconcileDue(createInitialRingingCoordinatorState(), [
+      makeDue("a", T0, { soundId: "bell", ringDuration: "10s" }),
+      makeDue("b", T0, { soundId: "digital", ringDuration: "10s" }),
+    ]);
+  }
+
+  it("A owns audio after activation, both active, only A attempted", () => {
+    const state = activate();
+    expect(state.activeDue.map((o) => o.definitionId)).toEqual(["a", "b"]);
+    expect(state.currentAudioOwnerKey).toBe("a:" + T0);
+    expect(state.audioAttemptedKeys.has("a:" + T0)).toBe(true);
+    expect(state.audioAttemptedKeys.has("b:" + T0)).toBe(false);
+  });
+
+  it("A's natural completion leaves A active and promotes B", () => {
+    const activated = activate();
+    const state = audioTurnFinished(activated, "a:" + T0);
+    expect(state.activeDue.map((o) => o.definitionId)).toEqual(["a", "b"]);
+    expect(state.currentAudioOwnerKey).toBe("b:" + T0);
+    expect(state.audioAttemptedKeys.has("a:" + T0)).toBe(true);
+    expect(state.audioAttemptedKeys.has("b:" + T0)).toBe(true);
+  });
+
+  it("B's natural completion leaves both active and silent, owner null", () => {
+    const activated = activate();
+    const afterA = audioTurnFinished(activated, "a:" + T0);
+    const state = audioTurnFinished(afterA, "b:" + T0);
+    expect(state.activeDue.map((o) => o.definitionId)).toEqual(["a", "b"]);
+    expect(state.currentAudioOwnerKey).toBeNull();
+    expect(state.audioAttemptedKeys.has("a:" + T0)).toBe(true);
+    expect(state.audioAttemptedKeys.has("b:" + T0)).toBe(true);
+  });
+
+  it("repeated reconciliation after A and B are both silent does not restart either", () => {
+    const activated = activate();
+    const afterA = audioTurnFinished(activated, "a:" + T0);
+    const afterB = audioTurnFinished(afterA, "b:" + T0);
+    const reconciled = reconcileDue(afterB, [
+      makeDue("a", T0, { soundId: "bell", ringDuration: "10s" }),
+      makeDue("b", T0, { soundId: "digital", ringDuration: "10s" }),
+    ]);
+    expect(reconciled.currentAudioOwnerKey).toBeNull();
+    expect(reconciled.activeDue).toHaveLength(2);
+  });
+
+  it("a newly-due C can become owner after A and B are silent", () => {
+    const activated = activate();
+    const afterA = audioTurnFinished(activated, "a:" + T0);
+    const afterB = audioTurnFinished(afterA, "b:" + T0);
+    const state = reconcileDue(afterB, [makeDue("c", T1, { soundId: "chime" })]);
+    expect(state.currentAudioOwnerKey).toBe("c:" + T1);
+    expect(state.activeDue.map((o) => o.definitionId)).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("Until Stopped", () => {
+  it("an Until Stopped owner is not preempted when another occurrence joins", () => {
+    const activated = reconcileDue(createInitialRingingCoordinatorState(), [
+      makeDue("a", T0, { soundId: "bell", ringDuration: "until-stopped" }),
+    ]);
+    expect(activated.currentAudioOwnerKey).toBe("a:" + T0);
+
+    const state = reconcileDue(activated, [makeDue("b", T1, { soundId: "digital" })]);
+    expect(state.currentAudioOwnerKey).toBe("a:" + T0); // unchanged — not preempted
+    expect(state.audioAttemptedKeys.has("b:" + T1)).toBe(false); // B not yet attempted — its turn is still pending
+    expect(state.activeDue.map((o) => o.definitionId)).toEqual(["a", "b"]);
+  });
+
+  it("the queued occurrence gets its turn only after the Until Stopped owner is dismissed", () => {
+    const activated = reconcileDue(createInitialRingingCoordinatorState(), [
+      makeDue("a", T0, { soundId: "bell", ringDuration: "until-stopped" }),
+    ]);
+    const joined = reconcileDue(activated, [makeDue("b", T1, { soundId: "digital" })]);
+    const state = dismissOccurrence(joined, "a:" + T0);
+    expect(state.currentAudioOwnerKey).toBe("b:" + T1);
+  });
+});
+
+describe("dismissOccurrence", () => {
+  it("dismissing a non-owner removes only that occurrence", () => {
+    const state = reconcileDue(createInitialRingingCoordinatorState(), [
+      makeDue("a", T0, { soundId: "bell" }),
+      makeDue("b", T1, { soundId: "digital" }),
+    ]);
+    const result = dismissOccurrence(state, "b:" + T1);
+    expect(result.activeDue.map((o) => o.definitionId)).toEqual(["a"]);
+    expect(result.currentAudioOwnerKey).toBe("a:" + T0);
+  });
+
+  it("dismissing the owner promotes the next eligible occurrence", () => {
+    const state = reconcileDue(createInitialRingingCoordinatorState(), [
+      makeDue("a", T0, { soundId: "bell" }),
+      makeDue("b", T1, { soundId: "digital" }),
+    ]);
+    const result = dismissOccurrence(state, "a:" + T0);
+    expect(result.activeDue.map((o) => o.definitionId)).toEqual(["b"]);
+    expect(result.currentAudioOwnerKey).toBe("b:" + T1);
+  });
+
+  it("dismissing the final occurrence leaves a coherent empty state", () => {
+    const state = reconcileDue(createInitialRingingCoordinatorState(), [makeDue("a", T0, { soundId: "bell" })]);
+    const result = dismissOccurrence(state, "a:" + T0);
+    expect(result.activeDue).toEqual([]);
+    expect(result.currentAudioOwnerKey).toBeNull();
+  });
+
+  it("is a no-op for an occurrence key that isn't active", () => {
+    const state = reconcileDue(createInitialRingingCoordinatorState(), [makeDue("a", T0, { soundId: "bell" })]);
+    const result = dismissOccurrence(state, "does-not-exist");
+    expect(result).toBe(state);
+  });
+
+  it("retains the dismissed key in audioAttemptedKeys (permanently unique, cannot legitimately re-enter)", () => {
+    const state = reconcileDue(createInitialRingingCoordinatorState(), [makeDue("a", T0, { soundId: "bell" })]);
+    const result = dismissOccurrence(state, "a:" + T0);
+    expect(result.audioAttemptedKeys.has("a:" + T0)).toBe(true);
+  });
+});
+
+describe("dismissAll", () => {
+  it("clears active occurrences and audio ownership coherently", () => {
+    const state = reconcileDue(createInitialRingingCoordinatorState(), [
+      makeDue("a", T0, { soundId: "bell" }),
+      makeDue("b", T1, { soundId: "digital" }),
+    ]);
+    const result = dismissAll(state);
+    expect(result.activeDue).toEqual([]);
+    expect(result.currentAudioOwnerKey).toBeNull();
+    expect(result.audioAttemptedKeys.size).toBe(0);
+  });
+
+  it("is a no-op for an already-empty state", () => {
+    const state = createInitialRingingCoordinatorState();
+    expect(dismissAll(state)).toBe(state);
+  });
+});
+
+describe("audioTurnFinished", () => {
+  it("a stale/non-owner key does not disturb the real current owner", () => {
+    const state = reconcileDue(createInitialRingingCoordinatorState(), [
+      makeDue("a", T0, { soundId: "bell" }),
+      makeDue("b", T1, { soundId: "digital" }),
+    ]);
+    const result = audioTurnFinished(state, "b:" + T1); // b is not the owner (a is)
+    expect(result).toBe(state);
+    expect(result.currentAudioOwnerKey).toBe("a:" + T0);
+  });
+
+  it("a key that never existed at all does not disturb the current owner", () => {
+    const state = reconcileDue(createInitialRingingCoordinatorState(), [makeDue("a", T0, { soundId: "bell" })]);
+    const result = audioTurnFinished(state, "phantom:123");
+    expect(result).toBe(state);
+  });
+
+  it("the current owner's completion promotes correctly", () => {
+    const state = reconcileDue(createInitialRingingCoordinatorState(), [
+      makeDue("a", T0, { soundId: "bell" }),
+      makeDue("b", T1, { soundId: "digital" }),
+    ]);
+    const result = audioTurnFinished(state, "a:" + T0);
+    expect(result.currentAudioOwnerKey).toBe("b:" + T1);
+    expect(result.activeDue.map((o) => o.definitionId)).toEqual(["a", "b"]); // a still active
+  });
+
+  it("never removes the completed occurrence from activeDue", () => {
+    const state = reconcileDue(createInitialRingingCoordinatorState(), [makeDue("a", T0, { soundId: "bell" })]);
+    const result = audioTurnFinished(state, "a:" + T0);
+    expect(result.activeDue.map((o) => o.occurrenceKey)).toEqual(["a:" + T0]);
+  });
+});
+
+describe("attempted-key guarantee", () => {
+  it("an already-attempted occurrence is never promoted again, even across many reconcile/dismiss cycles", () => {
+    let state = reconcileDue(createInitialRingingCoordinatorState(), [makeDue("a", T0, { soundId: "bell" })]);
+    state = audioTurnFinished(state, "a:" + T0);
+    for (let i = 0; i < 5; i++) {
+      state = reconcileDue(state, [makeDue("a", T0, { soundId: "bell" })]);
+    }
+    expect(state.currentAudioOwnerKey).toBeNull();
+    expect(state.activeDue).toHaveLength(1);
+  });
+});
+
+describe("reconcileAlarmRuntime (Phase 7C2.2)", () => {
+  const RUNTIME_TIME_ZONE = "UTC";
+  const DUE_AT = Date.UTC(2026, 5, 15, 9, 0, 0); // 09:00 UTC
+
+  function dailyDefinition(id: string, overrides: Partial<ScheduledItemDefinition> = {}): ScheduledItemDefinition {
+    return makeDefinition(id, {
+      createdAt: Date.UTC(2026, 5, 1, 0, 0, 0),
+      recurrence: { type: "daily", hour: 9, minute: 0 },
+      ...overrides,
+    });
+  }
+
+  it("activates a due definition and selects it as audio owner", () => {
+    const state = reconcileAlarmRuntime(
+      createInitialRingingCoordinatorState(),
+      [dailyDefinition("a", { soundId: "bell" })],
+      DUE_AT,
+      RUNTIME_TIME_ZONE,
+    );
+    expect(state.activeDue.map((o) => o.definitionId)).toEqual(["a"]);
+    expect(state.currentAudioOwnerKey).not.toBeNull();
+  });
+
+  it("repeated reconciliation across several ticks does not duplicate the occurrence", () => {
+    const definitions = [dailyDefinition("a", { soundId: "bell" })];
+    let state = reconcileAlarmRuntime(createInitialRingingCoordinatorState(), definitions, DUE_AT, RUNTIME_TIME_ZONE);
+    state = reconcileAlarmRuntime(state, definitions, DUE_AT + 1000, RUNTIME_TIME_ZONE);
+    state = reconcileAlarmRuntime(state, definitions, DUE_AT + 2000, RUNTIME_TIME_ZONE);
+    expect(state.activeDue).toHaveLength(1);
+  });
+
+  it("multiple simultaneously-due definitions all become active", () => {
+    const state = reconcileAlarmRuntime(
+      createInitialRingingCoordinatorState(),
+      [dailyDefinition("a", { soundId: "bell" }), dailyDefinition("b", { soundId: "digital" })],
+      DUE_AT,
+      RUNTIME_TIME_ZONE,
+    );
+    expect(state.activeDue).toHaveLength(2);
+  });
+
+  it("a disabled definition never activates", () => {
+    const state = reconcileAlarmRuntime(
+      createInitialRingingCoordinatorState(),
+      [dailyDefinition("a", { enabled: false, soundId: "bell" })],
+      DUE_AT,
+      RUNTIME_TIME_ZONE,
+    );
+    expect(state.activeDue).toHaveLength(0);
+  });
+
+  it("an already-acknowledged occurrence does not reconstruct within grace (fresh coordinator, as after reload)", () => {
+    const occurrenceKey = `a:${DUE_AT}`;
+    const state = reconcileAlarmRuntime(
+      createInitialRingingCoordinatorState(),
+      [dailyDefinition("a", { soundId: "bell", lastHandledOccurrenceKey: occurrenceKey })],
+      DUE_AT + 60_000,
+      RUNTIME_TIME_ZONE,
+    );
+    expect(state.activeDue).toHaveLength(0);
+  });
+
+  it("an unacknowledged occurrence within grace activates on a fresh coordinator state (simulated reload)", () => {
+    const state = reconcileAlarmRuntime(
+      createInitialRingingCoordinatorState(),
+      [dailyDefinition("a", { soundId: "bell" })],
+      DUE_AT + 60_000, // 1 minute later, still within the 5-minute grace window
+      RUNTIME_TIME_ZONE,
+    );
+    expect(state.activeDue).toHaveLength(1);
+  });
+
+  it("a definition beyond the grace window does not activate (missed, not due)", () => {
+    const state = reconcileAlarmRuntime(
+      createInitialRingingCoordinatorState(),
+      [dailyDefinition("a", { soundId: "bell" })],
+      DUE_AT + 10 * 60_000, // 10 minutes later, beyond the 5-minute grace window
+      RUNTIME_TIME_ZONE,
+    );
+    expect(state.activeDue).toHaveLength(0);
+    expect(state.currentAudioOwnerKey).toBeNull();
+  });
+
+  it("repeated reconciliation of a beyond-grace (missed) definition never activates or churns state", () => {
+    const definitions = [dailyDefinition("a", { soundId: "bell" })];
+    let state = reconcileAlarmRuntime(createInitialRingingCoordinatorState(), definitions, DUE_AT + 10 * 60_000, RUNTIME_TIME_ZONE);
+    state = reconcileAlarmRuntime(state, definitions, DUE_AT + 11 * 60_000, RUNTIME_TIME_ZONE);
+    expect(state.activeDue).toHaveLength(0);
+  });
+
+  it("a clock rollback does not remove an already-active occurrence", () => {
+    const definitions = [dailyDefinition("a", { soundId: "bell" })];
+    let state = reconcileAlarmRuntime(createInitialRingingCoordinatorState(), definitions, DUE_AT, RUNTIME_TIME_ZONE);
+    state = reconcileAlarmRuntime(state, definitions, DUE_AT - 60_000, RUNTIME_TIME_ZONE); // clock moved backward
+    expect(state.activeDue).toHaveLength(1);
+  });
+
+  it("disabling a definition after its occurrence is active does not remove the current active occurrence", () => {
+    const initial = reconcileAlarmRuntime(createInitialRingingCoordinatorState(), [dailyDefinition("a", { soundId: "bell" })], DUE_AT, RUNTIME_TIME_ZONE);
+    const afterDisable = reconcileAlarmRuntime(
+      initial,
+      [dailyDefinition("a", { soundId: "bell", enabled: false })],
+      DUE_AT + 1000,
+      RUNTIME_TIME_ZONE,
+    );
+    expect(afterDisable.activeDue).toHaveLength(1);
+  });
+
+  it("deleting a definition after its occurrence is active does not remove the current active occurrence", () => {
+    const initial = reconcileAlarmRuntime(createInitialRingingCoordinatorState(), [dailyDefinition("a", { soundId: "bell" })], DUE_AT, RUNTIME_TIME_ZONE);
+    const afterDelete = reconcileAlarmRuntime(initial, [], DUE_AT + 1000, RUNTIME_TIME_ZONE); // "a" no longer exists in definitions
+    expect(afterDelete.activeDue).toHaveLength(1);
+  });
+
+  it("a recurrence/time edit does not retroactively remove the current active occurrence", () => {
+    const initial = reconcileAlarmRuntime(createInitialRingingCoordinatorState(), [dailyDefinition("a", { soundId: "bell" })], DUE_AT, RUNTIME_TIME_ZONE);
+    const edited = dailyDefinition("a", {
+      soundId: "bell",
+      recurrence: { type: "daily", hour: 20, minute: 0 },
+      scheduleEffectiveFrom: DUE_AT + 500,
+    });
+    const afterEdit = reconcileAlarmRuntime(initial, [edited], DUE_AT + 1000, RUNTIME_TIME_ZONE);
+    expect(afterEdit.activeDue).toHaveLength(1);
+  });
+});
+
+describe("planDismissOccurrence (Phase 7C2.2)", () => {
+  it("returns null for an occurrence that isn't active", () => {
+    expect(planDismissOccurrence(createInitialRingingCoordinatorState(), "missing:123")).toBeNull();
+  });
+
+  it("returns the owning definitionId for an active occurrence", () => {
+    const state = reconcileDue(createInitialRingingCoordinatorState(), [makeDue("a", T0, { soundId: "bell" })]);
+    expect(planDismissOccurrence(state, "a:" + T0)).toEqual({ definitionId: "a" });
+  });
+});
+
+describe("planDismissAll (Phase 7C2.2)", () => {
+  it("returns acknowledgement targets for exactly the active snapshot", () => {
+    const state = reconcileDue(createInitialRingingCoordinatorState(), [
+      makeDue("a", T0, { soundId: "bell" }),
+      makeDue("b", T1, { soundId: "digital" }),
+    ]);
+    expect(planDismissAll(state)).toEqual([
+      { definitionId: "a", occurrenceKey: "a:" + T0 },
+      { definitionId: "b", occurrenceKey: "b:" + T1 },
+    ]);
+  });
+
+  it("returns an empty list for an empty state", () => {
+    expect(planDismissAll(createInitialRingingCoordinatorState())).toEqual([]);
+  });
+
+  it("a snapshot taken before C becomes due never includes C, even if C is reconciled into a later state derived from the same snapshot", () => {
+    const snapshot = reconcileDue(createInitialRingingCoordinatorState(), [
+      makeDue("a", T0, { soundId: "bell" }),
+      makeDue("b", T1, { soundId: "digital" }),
+    ]);
+    const plan = planDismissAll(snapshot);
+    expect(plan.some((entry) => entry.definitionId === "c")).toBe(false);
+
+    // Simulate the exact orchestration the hook performs: apply the plan's
+    // removals via dismissOccurrence against whatever the *latest* state is
+    // — here, a state where C has already joined concurrently. C must
+    // survive, since it was never part of the plan.
+    const conflictingLatestState = reconcileDue(snapshot, [makeDue("c", T1 + 1000, { soundId: "chime" })]);
+    let applied = conflictingLatestState;
+    for (const { occurrenceKey } of plan) {
+      applied = dismissOccurrence(applied, occurrenceKey);
+    }
+    expect(applied.activeDue.map((o) => o.definitionId)).toEqual(["c"]);
+  });
+});

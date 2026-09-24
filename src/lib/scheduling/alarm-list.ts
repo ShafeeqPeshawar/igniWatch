@@ -17,7 +17,7 @@ import {
   type CreateScheduledItemInput,
   type UpdateScheduledItemInput,
 } from "./occurrence";
-import { setEnabled, type ScheduledItemDefinition } from "./scheduled-item";
+import { acknowledgeOccurrence, setEnabled, type ScheduledItemDefinition } from "./scheduled-item";
 
 /** Mirrors `createScheduledItem`'s own failure reasons exactly — kept as a literal union here rather than derived via a conditional type, for readability. */
 export type AddAlarmResult =
@@ -65,6 +65,24 @@ export function removeAlarmFromList(list: readonly ScheduledItemDefinition[], id
 /** Thin wrapper around `setEnabled`, applied to the one matching item — `createdAt`/`lastHandledOccurrenceKey`/`scheduleEffectiveFrom` are untouched, by `setEnabled`'s own existing, approved contract. */
 export function setAlarmEnabledInList(list: readonly ScheduledItemDefinition[], id: string, enabled: boolean): ScheduledItemDefinition[] {
   return list.map((item) => (item.id === id ? setEnabled(item, enabled) : item));
+}
+
+/**
+ * Thin wrapper around `acknowledgeOccurrence` (Phase 7C2.2), applied to
+ * the one matching item — changes only `lastHandledOccurrenceKey`, by
+ * that primitive's own existing, approved contract. A no-op (returns a
+ * list with identical contents) if `id` isn't found — the same
+ * idempotent-on-missing-id shape `setAlarmEnabledInList` already has,
+ * covering the "definition was deleted while its occurrence was active"
+ * case: dismissing a deleted alarm's occurrence must still succeed for
+ * the ringing coordinator even though there's nothing left to persist.
+ */
+export function acknowledgeOccurrenceInList(
+  list: readonly ScheduledItemDefinition[],
+  id: string,
+  occurrenceKey: string,
+): ScheduledItemDefinition[] {
+  return list.map((item) => (item.id === id ? acknowledgeOccurrence(item, occurrenceKey) : item));
 }
 
 export type EarliestUpcomingAlarm = { definition: ScheduledItemDefinition; instant: number };

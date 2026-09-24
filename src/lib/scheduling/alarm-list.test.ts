@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { addAlarmToList, findEarliestUpcomingAlarm, removeAlarmFromList, setAlarmEnabledInList, updateAlarmInList } from "./alarm-list";
+import {
+  acknowledgeOccurrenceInList,
+  addAlarmToList,
+  findEarliestUpcomingAlarm,
+  removeAlarmFromList,
+  setAlarmEnabledInList,
+  updateAlarmInList,
+} from "./alarm-list";
 import type { ScheduledItemDefinition } from "./scheduled-item";
 
 const TIME_ZONE = "Europe/London";
@@ -152,5 +159,29 @@ describe("findEarliestUpcomingAlarm", () => {
     expect(added.list[0].label).toBe("Evening Test");
     const result = findEarliestUpcomingAlarm(added.list, now, TIME_ZONE);
     expect(result?.definition.label).toBe("Evening Test");
+  });
+});
+
+describe("acknowledgeOccurrenceInList", () => {
+  it("sets lastHandledOccurrenceKey on the matching item and changes nothing else", () => {
+    const list = [makeDefinition({ id: "a", label: "Evening Test", enabled: false })];
+    const result = acknowledgeOccurrenceInList(list, "a", "a:123456");
+    expect(result[0].lastHandledOccurrenceKey).toBe("a:123456");
+    expect(result[0].label).toBe("Evening Test");
+    expect(result[0].enabled).toBe(false);
+    expect(result[0].createdAt).toBe(CREATED_AT);
+    expect(result[0].scheduleEffectiveFrom).toBeNull();
+  });
+
+  it("leaves every other item untouched", () => {
+    const list = [makeDefinition({ id: "a" }), makeDefinition({ id: "b", lastHandledOccurrenceKey: null })];
+    const result = acknowledgeOccurrenceInList(list, "a", "a:123456");
+    expect(result[1]).toBe(list[1]);
+  });
+
+  it("is a safe no-op for an id that no longer exists (definition deleted while its occurrence was active)", () => {
+    const list = [makeDefinition({ id: "a" })];
+    const result = acknowledgeOccurrenceInList(list, "missing", "missing:123456");
+    expect(result).toEqual(list);
   });
 });

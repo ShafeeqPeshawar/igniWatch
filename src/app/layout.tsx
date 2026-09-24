@@ -6,6 +6,7 @@ import { ThemeScript } from "@/components/theme/theme-script";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 import { SiteHeader } from "@/components/layout/site-header";
 import { SiteFooter } from "@/components/layout/site-footer";
+import { AlarmRuntimeHost } from "@/components/alarms/alarm-runtime-host";
 import { siteConfig } from "@/lib/site-config";
 
 const geistSans = Geist({
@@ -51,6 +52,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body className="flex min-h-full flex-col bg-background font-sans text-foreground antialiased">
         <ThemeProvider>
+          <AlarmRuntimeHost />
           <SiteHeader />
           <main className="flex-1">{children}</main>
           <SiteFooter />
