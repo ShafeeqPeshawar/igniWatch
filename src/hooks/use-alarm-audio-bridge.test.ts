@@ -105,3 +105,63 @@ describe("getAlarmAudioSession", () => {
     expect(first).toBe(second);
   });
 });
+
+// `attemptResumeIfSuspended` (Phase 7C2.5 hardening) — the bridge's
+// best-effort re-resume of a possibly browser-re-suspended AudioContext,
+// called immediately before starting an owner's audio session. It is a
+// pure function of its argument (never reads/writes this module's own
+// singleton state), so it's tested directly against small fake
+// AudioContext-shaped objects rather than through `vi.stubGlobal("window")`.
+describe("attemptResumeIfSuspended", () => {
+  function fakeContext(state: "suspended" | "running", resumeImpl?: () => Promise<void>) {
+    let resumeCallCount = 0;
+    const context = {
+      state,
+      resume: () => {
+        resumeCallCount++;
+        return (resumeImpl ?? (() => Promise.resolve()))();
+      },
+    };
+    return { context: context as unknown as AudioContext, getResumeCallCount: () => resumeCallCount };
+  }
+
+  it("attempts resume() when the context is suspended", async () => {
+    const { attemptResumeIfSuspended } = await import("./use-alarm-audio-bridge");
+    const { context, getResumeCallCount } = fakeContext("suspended");
+
+    attemptResumeIfSuspended(context);
+
+    expect(getResumeCallCount()).toBe(1);
+  });
+
+  it("does not attempt resume() when the context is already running", async () => {
+    const { attemptResumeIfSuspended } = await import("./use-alarm-audio-bridge");
+    const { context, getResumeCallCount } = fakeContext("running");
+
+    attemptResumeIfSuspended(context);
+
+    expect(getResumeCallCount()).toBe(0);
+  });
+
+  it("is a safe no-op for a null context", async () => {
+    const { attemptResumeIfSuspended } = await import("./use-alarm-audio-bridge");
+    expect(() => attemptResumeIfSuspended(null)).not.toThrow();
+  });
+
+  it("never throws synchronously, and a rejection never escapes as an unhandled rejection", async () => {
+    const { attemptResumeIfSuspended } = await import("./use-alarm-audio-bridge");
+    const { context } = fakeContext("suspended", () => Promise.reject(new Error("resume blocked")));
+
+    expect(() => attemptResumeIfSuspended(context)).not.toThrow();
+    // Flush the microtask queue — if the rejection weren't caught internally,
+    // this would surface as an unhandled rejection failing the test run.
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  it("returns synchronously (not a Promise) — the caller is never blocked waiting on it", async () => {
+    const { attemptResumeIfSuspended } = await import("./use-alarm-audio-bridge");
+    const { context } = fakeContext("suspended");
+    expect(attemptResumeIfSuspended(context)).toBeUndefined();
+  });
+});

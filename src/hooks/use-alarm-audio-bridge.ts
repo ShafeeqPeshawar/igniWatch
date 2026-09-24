@@ -83,6 +83,38 @@ export function getAlarmAudioSession() {
 }
 
 /**
+ * Best-effort resume of a possibly browser-re-suspended `AudioContext`
+ * (Phase 7C2.5 hardening) — called by the bridge immediately before
+ * starting an owner's audio session, since `primeAlarmAudio` only ever
+ * runs once, at Save time, and a browser may autonomously re-suspend an
+ * already-primed context after prolonged inactivity before an alarm
+ * actually fires.
+ *
+ * Deliberately fire-and-forget: `context.resume()` returns a `Promise`,
+ * but its settlement (success *or* rejection) is never awaited and has no
+ * continuation that touches session/coordinator state — `.catch(() => {})`
+ * only swallows a rejection so it can never become an unhandled promise
+ * rejection. This is what makes the design race-free without a
+ * cancellation/generation guard: since nothing observable ever happens
+ * *after* `resume()` settles, there is no "stale completion" that could
+ * start, restart, or otherwise interfere with any occurrence, no matter
+ * when (or whether) the promise settles relative to a Dismiss/Dismiss
+ * All/owner promotion. The caller (the bridge's effect) always calls
+ * `session.start(...)` synchronously, in the same tick, regardless of this
+ * function's outcome — Web Audio nodes scheduled against a still-suspended
+ * context are not lost; the context's clock is frozen, not reset, while
+ * suspended, so they still render correctly once/if the context resumes,
+ * even moments later. This is why the alarm lifecycle never needs to wait
+ * on — or be gated by — this call: no blocking, no retry, no polling, no
+ * new context ever constructed here.
+ */
+export function attemptResumeIfSuspended(context: AudioContext | null): void {
+  if (context && context.state === "suspended") {
+    context.resume().catch(() => {});
+  }
+}
+
+/**
  * The root audio bridge (Phase 7C2.4) — translates the ringing runtime's
  * `currentAudioOwnerKey` transitions into real calls against the shared
  * calendar-alarm `alarmSession`. Must be called from exactly one place
@@ -122,6 +154,10 @@ export function useAlarmAudioBridge(
     // or retrying — never a coordinator-semantics change.
     const owner = activeDue.find((occurrence) => occurrence.occurrenceKey === currentAudioOwnerKey);
     if (!owner || owner.soundId === "none") return;
+
+    // Phase 7C2.5 hardening — best-effort only; see attemptResumeIfSuspended's
+    // own doc comment for why this never blocks/gates the start() below.
+    attemptResumeIfSuspended(audioContext);
 
     const session = getAlarmAudioSession();
     session.start(owner.soundId, owner.ringDuration, () => onAudioTurnFinished(owner.occurrenceKey));

@@ -563,6 +563,41 @@ describe("reconcileAlarmRuntime (Phase 7C2.2)", () => {
     const afterEdit = reconcileAlarmRuntime(initial, [edited], DUE_AT + 1000, RUNTIME_TIME_ZONE);
     expect(afterEdit.activeDue).toHaveLength(1);
   });
+
+  it("enable -> disable -> enable within the same grace window resolves the identical occurrence, never a duplicate (Phase 7C2.5 audit)", () => {
+    // lastHandledOccurrenceKey is untouched by either setEnabled call (see
+    // scheduled-item.ts's own doc comment), so disabling/re-enabling never
+    // perturbs which occurrence due-resolution finds — this test proves
+    // that holds through the coordinator's own union-by-key reconciliation
+    // too, not only at the pure due-resolution layer.
+    const enabled = dailyDefinition("a", { soundId: "bell", enabled: true });
+    const afterEnable = reconcileAlarmRuntime(createInitialRingingCoordinatorState(), [enabled], DUE_AT + 60_000, RUNTIME_TIME_ZONE);
+    expect(afterEnable.activeDue.map((o) => o.occurrenceKey)).toEqual(["a:" + DUE_AT]);
+
+    const disabled = dailyDefinition("a", { soundId: "bell", enabled: false });
+    const afterDisable = reconcileAlarmRuntime(afterEnable, [disabled], DUE_AT + 90_000, RUNTIME_TIME_ZONE);
+    expect(afterDisable.activeDue.map((o) => o.occurrenceKey)).toEqual(["a:" + DUE_AT]); // still active this session — disabling isn't Dismiss
+
+    const reEnabled = dailyDefinition("a", { soundId: "bell", enabled: true });
+    const afterReEnable = reconcileAlarmRuntime(afterDisable, [reEnabled], DUE_AT + 120_000, RUNTIME_TIME_ZONE);
+    expect(afterReEnable.activeDue.map((o) => o.occurrenceKey)).toEqual(["a:" + DUE_AT]); // same key — no duplicate
+    expect(afterReEnable.activeDue).toHaveLength(1);
+  });
+
+  it("enable -> disable -> enable on a fresh coordinator (simulated reload) still resolves the identical occurrence, not a duplicate", () => {
+    // The disable/re-enable toggle happens entirely in *persisted*
+    // definitions here (no prior in-memory activeDue carried over) —
+    // proving the same identity/no-duplicate guarantee from cold, not only
+    // when the occurrence was already active in memory.
+    const disabled = dailyDefinition("a", { soundId: "bell", enabled: false });
+    const stillDisabled = reconcileAlarmRuntime(createInitialRingingCoordinatorState(), [disabled], DUE_AT + 60_000, RUNTIME_TIME_ZONE);
+    expect(stillDisabled.activeDue).toHaveLength(0);
+
+    const reEnabled = dailyDefinition("a", { soundId: "bell", enabled: true });
+    const afterReEnable = reconcileAlarmRuntime(stillDisabled, [reEnabled], DUE_AT + 90_000, RUNTIME_TIME_ZONE);
+    expect(afterReEnable.activeDue.map((o) => o.occurrenceKey)).toEqual(["a:" + DUE_AT]);
+    expect(afterReEnable.activeDue).toHaveLength(1);
+  });
 });
 
 describe("planDismissOccurrence (Phase 7C2.2)", () => {
