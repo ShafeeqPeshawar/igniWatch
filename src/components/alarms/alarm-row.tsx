@@ -1,8 +1,10 @@
-import { Pencil, Trash2 } from "lucide-react";
+import { AlertCircle, Pencil, Trash2 } from "lucide-react";
 import type { ScheduledItemDefinition } from "@/lib/scheduling/scheduled-item";
-import { formatAlarmDisplayTime, formatNextOccurrenceDayLabel, formatRecurrenceSummary } from "@/lib/scheduling/presentation";
+import { formatAlarmDisplayTime, formatNextOccurrenceDayLabel, formatRecurrenceSummary, resolveMissedOccurrenceForDisplay } from "@/lib/scheduling/presentation";
 import { getNextOccurrence } from "@/lib/scheduling/occurrence";
-import type { HourFormat } from "@/lib/timezone/timezone-format";
+import { resolveItemOccurrence } from "@/lib/scheduling/due-resolution";
+import { formatZoneTime, type HourFormat } from "@/lib/timezone/timezone-format";
+import { useActiveOccurrenceKeys } from "@/hooks/use-active-occurrence-keys";
 import { AlarmEnableSwitch } from "./alarm-enable-switch";
 
 type AlarmRowProps = {
@@ -13,9 +15,11 @@ type AlarmRowProps = {
   onToggleEnabled: (id: string, enabled: boolean) => void;
   onEdit: (id: string) => void;
   onDelete: (id: string) => void;
+  /** Phase 7D.1 — acknowledges the displayed missed occurrence via the same primitive Dismiss already uses (`useAlarms.acknowledgeOccurrence`), so it never resurfaces. */
+  onClearMissed: (id: string, occurrenceKey: string) => void;
 };
 
-export function AlarmRow({ alarm, now, hourFormat, localTimeZone, onToggleEnabled, onEdit, onDelete }: AlarmRowProps) {
+export function AlarmRow({ alarm, now, hourFormat, localTimeZone, onToggleEnabled, onEdit, onDelete, onClearMissed }: AlarmRowProps) {
   const heroTime = formatAlarmDisplayTime(alarm, now, localTimeZone, hourFormat);
   const recurrenceLabel = formatRecurrenceSummary(alarm.recurrence);
   const nextOccurrence = alarm.enabled ? getNextOccurrence(alarm, now - 1, localTimeZone) : { status: "none" as const };
@@ -27,6 +31,42 @@ export function AlarmRow({ alarm, now, hourFormat, localTimeZone, onToggleEnable
   const metadataLabel = nextOccurrenceDayLabel ? `${recurrenceLabel} · ${nextOccurrenceDayLabel}` : recurrenceLabel;
 
   const switchLabel = alarm.label ? `${alarm.label}, ${heroTime}` : `Alarm at ${heroTime}`;
+
+  // Phase 7D.1 — derived-only missed classification: reuses the exact
+  // same pure resolveItemOccurrence the ringing runtime itself calls via
+  // resolveDueItems, never a second missed-calculation algorithm. Its own
+  // enabled/lastHandledOccurrenceKey/grace-window gating already
+  // guarantees a disabled alarm, a still-within-grace ("due") occurrence,
+  // or an already-Dismissed/Cleared one never renders anything here.
+  //
+  // Phase 7D.1 fix: schedule classification alone isn't enough — an
+  // occurrence stays active in the ringing runtime (visible on the global
+  // surface, Dismiss-only) until explicit Dismiss, even after the resolver
+  // starts reporting it "missed" past the 5-minute grace window (an
+  // approved, unchanged 7C2 invariant: the grace window gates activation,
+  // never expires an already-active session). resolveMissedOccurrenceForDisplay
+  // suppresses the row's Missed presentation whenever this occurrenceKey is
+  // still present in the read-only activeOccurrenceKeys mirror, so the row
+  // and the global surface can never disagree about the same occurrence.
+  const activeOccurrenceKeys = useActiveOccurrenceKeys();
+  const scheduleResolution = resolveItemOccurrence(alarm, now, localTimeZone);
+  const missedResolution = resolveMissedOccurrenceForDisplay(scheduleResolution, activeOccurrenceKeys);
+  const missedIndicator = missedResolution && (
+    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+      <span className="inline-flex items-center gap-1 text-xs font-medium text-foreground-muted">
+        <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        Missed · {formatZoneTime(missedResolution.occurrenceInstant, localTimeZone, hourFormat)}
+      </span>
+      <button
+        type="button"
+        onClick={() => onClearMissed(alarm.id, missedResolution.occurrenceKey)}
+        aria-label={`Clear missed alarm for ${switchLabel}`}
+        className="text-xs font-medium text-accent transition-colors duration-150 hover:text-accent-solid-hover"
+      >
+        Clear
+      </button>
+    </div>
+  );
 
   return (
     <li className="py-5">
@@ -85,6 +125,7 @@ export function AlarmRow({ alarm, now, hourFormat, localTimeZone, onToggleEnable
           <div className="min-w-0 flex-1">
             {alarm.label && <p className="truncate text-sm text-foreground">{alarm.label}</p>}
             <p className={`truncate text-xs text-foreground-muted ${alarm.label ? "mt-0.5" : ""}`}>{metadataLabel}</p>
+            {missedIndicator}
           </div>
         </div>
       </div>
@@ -106,6 +147,7 @@ export function AlarmRow({ alarm, now, hourFormat, localTimeZone, onToggleEnable
               {heroTime}
             </p>
             {alarm.label && <p className="mt-0.5 truncate text-sm text-foreground">{alarm.label}</p>}
+            {missedIndicator}
           </div>
         </div>
 

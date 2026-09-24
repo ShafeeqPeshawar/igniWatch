@@ -124,6 +124,68 @@ describe("resolveItemOccurrence — disabled", () => {
   });
 });
 
+// Phase 7D.1 — the AlarmRow missed indicator calls resolveItemOccurrence
+// directly (never a second missed-calculation algorithm), so these prove
+// the specific compositions that helper needed but weren't already
+// covered above: re-enabling after grace, Once's permanent no-resurrection
+// property once cleared, and an edit's scheduleEffectiveFrom floor
+// naturally superseding an old missed occurrence.
+describe("resolveItemOccurrence — Phase 7D.1 missed-alarm row compositions", () => {
+  it("a definition disabled through its own due moment and re-enabled after grace becomes missed the instant it's re-enabled", () => {
+    const instant = occurrenceInstant();
+    const now = instant + 10 * 60_000; // 10 minutes later — beyond the 5-minute grace window
+
+    const whileDisabled = makeDefinition({ enabled: false });
+    expect(resolveItemOccurrence(whileDisabled, now, TIME_ZONE)).toEqual({ status: "none" });
+
+    const reEnabled = makeDefinition({ enabled: true });
+    const result = resolveItemOccurrence(reEnabled, now, TIME_ZONE);
+    expect(result.status).toBe("missed");
+  });
+
+  it("a Once alarm, missed then Cleared, never resurfaces — its single occurrence is permanently exhausted", () => {
+    const onceDefinition = makeDefinition({
+      recurrence: { type: "once", date: { year: 2026, month: 6, day: 15 }, hour: 7, minute: 0 },
+    });
+    const instant = occurrenceInstant();
+    const missedNow = instant + 10 * 60_000;
+
+    const missed = resolveItemOccurrence(onceDefinition, missedNow, TIME_ZONE);
+    expect(missed.status).toBe("missed");
+    if (missed.status !== "missed") return;
+
+    // "Clear" is the same acknowledgement primitive Dismiss already uses —
+    // writing lastHandledOccurrenceKey to the missed occurrence's own key.
+    const cleared = makeDefinition({ recurrence: onceDefinition.recurrence, lastHandledOccurrenceKey: missed.occurrenceKey });
+    const afterClear = resolveItemOccurrence(cleared, missedNow, TIME_ZONE);
+    expect(afterClear).toEqual({ status: "none" });
+
+    // Still none much later — a "once" alarm has no second occurrence to
+    // ever resolve, missed or otherwise.
+    const muchLater = resolveItemOccurrence(cleared, missedNow + 30 * 24 * 60 * 60 * 1000, TIME_ZONE);
+    expect(muchLater).toEqual({ status: "none" });
+  });
+
+  it("an edit that moves scheduleEffectiveFrom forward naturally supersedes an old missed occurrence, with no missed-specific logic involved", () => {
+    const instant = occurrenceInstant();
+    const missedNow = instant + 10 * 60_000;
+
+    const beforeEdit = makeDefinition();
+    expect(resolveItemOccurrence(beforeEdit, missedNow, TIME_ZONE).status).toBe("missed");
+
+    // Simulates updateScheduledItem's own effect on a recurrence edit:
+    // scheduleEffectiveFrom moves to the edit instant, here chosen to be
+    // after the old missed occurrence.
+    const editedAt = instant + 5 * 60_000;
+    const afterEdit = makeDefinition({ scheduleEffectiveFrom: editedAt });
+    const result = resolveItemOccurrence(afterEdit, missedNow, TIME_ZONE);
+    // The old occurrence is now before the floor — resolveItemOccurrence
+    // finds no occurrence at all for "daily" here (the next one is
+    // tomorrow), so it reads as "none", not "missed".
+    expect(result).toEqual({ status: "none" });
+  });
+});
+
 describe("resolveItemOccurrence — recurring items only ever surface the one relevant occurrence", () => {
   it("a daily alarm enabled for weeks while the app was closed surfaces only the most recent occurrence, not a backlog", () => {
     const definition = makeDefinition({ recurrence: { type: "daily", hour: 7, minute: 0 } });

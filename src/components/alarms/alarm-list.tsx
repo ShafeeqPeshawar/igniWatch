@@ -13,6 +13,7 @@ type AlarmListProps = {
   onToggleEnabled: (id: string, enabled: boolean) => void;
   onEdit: (id: string) => void;
   onDelete: (id: string) => void;
+  onClearMissed: (id: string, occurrenceKey: string) => void;
   onAdd: () => void;
 };
 
@@ -21,7 +22,7 @@ type AlarmListProps = {
 // the sole Add Alarm entry point while no alarms exist (AlarmsApp only
 // renders its own toolbar Add Alarm once the list is populated), and
 // invites the action directly rather than showing marketing copy.
-export function AlarmList({ alarms, now, hourFormat, localTimeZone, addTriggerId, onToggleEnabled, onEdit, onDelete, onAdd }: AlarmListProps) {
+export function AlarmList({ alarms, now, hourFormat, localTimeZone, addTriggerId, onToggleEnabled, onEdit, onDelete, onClearMissed, onAdd }: AlarmListProps) {
   if (alarms.length === 0) {
     return (
       <div className="flex flex-col items-center gap-3 border-t border-border py-10 text-center">
@@ -57,6 +58,7 @@ export function AlarmList({ alarms, now, hourFormat, localTimeZone, addTriggerId
           onToggleEnabled={onToggleEnabled}
           onEdit={onEdit}
           onDelete={onDelete}
+          onClearMissed={onClearMissed}
         />
       ))}
     </ul>

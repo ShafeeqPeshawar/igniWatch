@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAlarms } from "./use-alarms";
+import { publishActiveOccurrenceKeys } from "./use-active-occurrence-keys";
 import {
   audioTurnFinished as coordinatorAudioTurnFinished,
   createInitialRingingCoordinatorState,
@@ -129,6 +130,30 @@ export function useAlarmRuntime() {
     // reference when nothing changed (e.g. a routine tick with nothing due).
     setRuntimeState(reconciled === coordinatorState ? { inputs: nextInputs, coordinatorState } : { inputs: nextInputs, coordinatorState: reconciled });
   }
+
+  // Phase 7D.1 fix — publishes the current activeDue occurrence keys to
+  // the read-only cross-tree mirror `/alarms`'s presentation layer
+  // consumes (see use-active-occurrence-keys.ts's own doc comment for the
+  // full rationale). A plain "sync a derived value to an external store"
+  // effect, not the "adjust React state" pattern the render-time block
+  // above deliberately avoids putting in an effect — this calls an
+  // ordinary external function, never a React state setter, so
+  // react-hooks/set-state-in-effect does not apply. Keyed on
+  // `coordinatorState.activeDue` specifically (not the whole
+  // coordinatorState): that array's own reference is only ever rebuilt by
+  // `reconcileDue`/`dismissOccurrence`/`dismissAll` when membership
+  // genuinely changes (audio-ownership-only transitions never touch it),
+  // and `publishActiveOccurrenceKeys` itself additionally no-ops on an
+  // unchanged key set — two independent layers preventing a meaningless
+  // publish/re-render on a routine 1Hz tick. Timing is safe by a wide
+  // margin: this effect runs within the same commit that changed
+  // `activeDue` (at most a frame or two of latency), while the condition
+  // it exists to prevent (a row reading this occurrence as "missed")
+  // cannot occur until 5 minutes have passed — an effect-flush delay of
+  // milliseconds can never coincide with a 5-minute-wide window.
+  useEffect(() => {
+    publishActiveOccurrenceKeys(new Set(coordinatorState.activeDue.map((occurrence) => occurrence.occurrenceKey)));
+  }, [coordinatorState.activeDue]);
 
   const dismissOccurrence = useCallback(
     (occurrenceKey: string) => {

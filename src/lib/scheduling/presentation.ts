@@ -12,6 +12,7 @@
 import { currentWallTimeParts } from "@/lib/timezone/wall-time";
 import { formatZoneTime, type HourFormat } from "@/lib/timezone/timezone-format";
 import { getNextOccurrence } from "./occurrence";
+import type { MissedOccurrenceResolution, OccurrenceResolution } from "./due-resolution";
 import { normalizeWeekdays, type RecurrenceRule, type ScheduledItemDefinition, type Weekday } from "./scheduled-item";
 
 const WEEKDAYS_MON_FRI: readonly Weekday[] = ["mon", "tue", "wed", "thu", "fri"];
@@ -143,4 +144,33 @@ export function formatAlarmDisplayTime(alarm: ScheduledItemDefinition, now: numb
   }
   const next = getNextOccurrence(alarm, now - 1, timeZone);
   return next.status === "occurrence" ? formatZoneTime(next.instant, timeZone, hourFormat) : "--:--";
+}
+
+/**
+ * Phase 7D.1 fix — the presentation-level combiner that reconciles pure
+ * schedule classification (`resolveItemOccurrence`'s result) with *session*
+ * state (which occurrence keys are currently active in the ringing
+ * runtime, via `useActiveOccurrenceKeys` — never read or computed here;
+ * this function stays framework-independent and takes it as a plain
+ * `ReadonlySet<string>`). Returns the missed resolution to display, or
+ * `null` when nothing should be shown.
+ *
+ * A row must never present an occurrence as Missed while it is still
+ * active in the ringing runtime (the global surface already shows it as
+ * ringing, with Dismiss as its only handling action) — the 5-minute grace
+ * window governs whether a *not-yet-active* occurrence may still be
+ * discovered/activated, never whether an *already-active* one expires; an
+ * activated occurrence intentionally stays active until explicit Dismiss,
+ * an approved, unchanged Phase 7C2 invariant. Every other resolution
+ * status (`"due"`, `"none"`) already reads as "not missed" through
+ * `resolveItemOccurrence`'s own status, so this function only ever needs
+ * to add one additional check on top of an existing `"missed"` result.
+ */
+export function resolveMissedOccurrenceForDisplay(
+  resolution: OccurrenceResolution,
+  activeOccurrenceKeys: ReadonlySet<string>,
+): MissedOccurrenceResolution | null {
+  if (resolution.status !== "missed") return null;
+  if (activeOccurrenceKeys.has(resolution.occurrenceKey)) return null;
+  return resolution;
 }

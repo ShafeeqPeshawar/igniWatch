@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { formatAlarmDisplayTime, formatNextOccurrenceDayLabel, formatNextOccurrenceLabel, formatRecurrenceSummary } from "./presentation";
+import {
+  formatAlarmDisplayTime,
+  formatNextOccurrenceDayLabel,
+  formatNextOccurrenceLabel,
+  formatRecurrenceSummary,
+  resolveMissedOccurrenceForDisplay,
+} from "./presentation";
+import { resolveItemOccurrence } from "./due-resolution";
+import { occurrenceKey } from "./occurrence";
 import type { RecurrenceRule, ScheduledItemDefinition } from "./scheduled-item";
 
 const TIME_ZONE = "Europe/London";
@@ -141,5 +149,102 @@ describe("formatAlarmDisplayTime", () => {
     const now = Date.UTC(2026, 5, 15, 8, 0, 0);
     const alarm = makeAlarm({ enabled: false, recurrence: { type: "daily", hour: 12, minute: 0 } });
     expect(formatAlarmDisplayTime(alarm, now, TIME_ZONE, "12")).toBe("12:00 PM");
+  });
+});
+
+// Phase 7D.1 active-vs-missed fix — resolveMissedOccurrenceForDisplay is
+// the presentation-level combiner reconciling pure schedule classification
+// with session (ringing-runtime) state; see its own doc comment.
+describe("resolveMissedOccurrenceForDisplay", () => {
+  const definition = makeAlarm();
+  const missed = { status: "missed" as const, definition, occurrenceInstant: 1000, occurrenceKey: "a1:1000" };
+  const due = { status: "due" as const, definition, occurrenceInstant: 1000, occurrenceKey: "a1:1000" };
+  const none = { status: "none" as const };
+
+  it("missed + inactive -> missed displayed", () => {
+    expect(resolveMissedOccurrenceForDisplay(missed, new Set())).toEqual(missed);
+  });
+
+  it("missed + same key active -> suppressed", () => {
+    expect(resolveMissedOccurrenceForDisplay(missed, new Set(["a1:1000"]))).toBeNull();
+  });
+
+  it("missed + unrelated key active -> missed displayed", () => {
+    expect(resolveMissedOccurrenceForDisplay(missed, new Set(["b1:2000"]))).toEqual(missed);
+  });
+
+  it("due -> never missed, regardless of active keys", () => {
+    expect(resolveMissedOccurrenceForDisplay(due, new Set())).toBeNull();
+    expect(resolveMissedOccurrenceForDisplay(due, new Set(["a1:1000"]))).toBeNull();
+  });
+
+  it("none (disabled/handled/no occurrence) -> never missed, regardless of active keys", () => {
+    expect(resolveMissedOccurrenceForDisplay(none, new Set())).toBeNull();
+    expect(resolveMissedOccurrenceForDisplay(none, new Set(["a1:1000"]))).toBeNull();
+  });
+});
+
+// Composition-level: the REAL resolveItemOccurrence combined with the
+// combiner, reproducing the exact human-reported scenario (an occurrence
+// still active in the ringing runtime past its 5-minute grace window) and
+// proving the fix resolves it, alongside the genuinely-missed case it must
+// continue to display correctly.
+describe("resolveMissedOccurrenceForDisplay — composition with the real resolver (Phase 7D.1 active-vs-missed fix)", () => {
+  const RESOLVER_TIME_ZONE = "UTC";
+  const instant = Date.UTC(2026, 5, 15, 22, 11, 0); // 22:11
+  const pastGrace = instant + 10 * 60_000; // 10 minutes later — beyond the 5-minute grace window
+
+  function dailyAlarm(overrides: Partial<ScheduledItemDefinition> = {}): ScheduledItemDefinition {
+    return makeAlarm({
+      recurrence: { type: "daily", hour: 22, minute: 11 },
+      createdAt: Date.UTC(2026, 5, 1, 0, 0, 0),
+      ...overrides,
+    });
+  }
+
+  it("an occurrence still active in the ringing runtime beyond grace: resolver says missed, presentation suppresses it", () => {
+    const alarm = dailyAlarm();
+    const resolution = resolveItemOccurrence(alarm, pastGrace, RESOLVER_TIME_ZONE);
+    expect(resolution.status).toBe("missed");
+    const key = resolution.status === "missed" ? resolution.occurrenceKey : "";
+    // Simulates the runtime having kept it active in activeDue since it
+    // first became due — never removed merely because a later tick's
+    // classification changed.
+    const activeKeys = new Set([key]);
+    expect(resolveMissedOccurrenceForDisplay(resolution, activeKeys)).toBeNull();
+  });
+
+  it("a fresh runtime beyond grace, never activated: resolver says missed and presentation shows it", () => {
+    const alarm = dailyAlarm();
+    const resolution = resolveItemOccurrence(alarm, pastGrace, RESOLVER_TIME_ZONE);
+    expect(resolveMissedOccurrenceForDisplay(resolution, new Set())).toEqual(resolution);
+  });
+
+  it("a Dismissed occurrence beyond grace: the resolver no longer produces a displayed missed state at all", () => {
+    const key = occurrenceKey("a1", instant);
+    const alarm = dailyAlarm({ lastHandledOccurrenceKey: key });
+    const resolution = resolveItemOccurrence(alarm, pastGrace, RESOLVER_TIME_ZONE);
+    expect(resolution).toEqual({ status: "none" });
+    expect(resolveMissedOccurrenceForDisplay(resolution, new Set())).toBeNull();
+  });
+
+  it("a Cleared occurrence beyond grace: identical outcome to Dismissed — never displayed again", () => {
+    const key = occurrenceKey("a1", instant);
+    const alarm = dailyAlarm({ lastHandledOccurrenceKey: key });
+    const resolution = resolveItemOccurrence(alarm, pastGrace, RESOLVER_TIME_ZONE);
+    expect(resolveMissedOccurrenceForDisplay(resolution, new Set())).toBeNull();
+  });
+
+  it("an active A plus a genuinely missed B: A is suppressed, B is displayed", () => {
+    const alarmA = dailyAlarm({ id: "a" });
+    const alarmB = dailyAlarm({ id: "b" });
+    const resolutionA = resolveItemOccurrence(alarmA, pastGrace, RESOLVER_TIME_ZONE);
+    const resolutionB = resolveItemOccurrence(alarmB, pastGrace, RESOLVER_TIME_ZONE);
+    expect(resolutionA.status).toBe("missed");
+    expect(resolutionB.status).toBe("missed");
+    const keyA = resolutionA.status === "missed" ? resolutionA.occurrenceKey : "";
+    const activeKeys = new Set([keyA]); // only A is active in the runtime; B was never activated
+    expect(resolveMissedOccurrenceForDisplay(resolutionA, activeKeys)).toBeNull();
+    expect(resolveMissedOccurrenceForDisplay(resolutionB, activeKeys)).toEqual(resolutionB);
   });
 });

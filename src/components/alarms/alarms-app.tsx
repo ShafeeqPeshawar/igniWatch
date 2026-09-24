@@ -171,6 +171,7 @@ export function AlarmsApp() {
           onToggleEnabled={alarms.setAlarmEnabled}
           onEdit={(id) => setDialog({ mode: "edit", id })}
           onDelete={handleRequestDelete}
+          onClearMissed={alarms.acknowledgeOccurrence}
           onAdd={() => setDialog({ mode: "add" })}
         />
       </div>
