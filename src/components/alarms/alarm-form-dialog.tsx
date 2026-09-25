@@ -6,6 +6,8 @@ import { TimeInput } from "@/components/converter/time-input";
 import { SoundMenu } from "@/components/audio/sound-menu";
 import { useCompletionSound } from "@/hooks/use-completion-sound";
 import { primeAlarmAudio } from "@/hooks/use-alarm-audio-bridge";
+import { useNotificationCapability } from "@/hooks/use-notification-capability";
+import { resolveNotifyToggleIntent } from "@/lib/notifications/notification-capability";
 import { getFocusWrapTarget } from "@/hooks/use-focus-view";
 import { WEEKDAY_ORDER, type ScheduledItemDefinition, type Weekday } from "@/lib/scheduling/scheduled-item";
 import type { AddAlarmResult, UpdateAlarmInListResult } from "@/lib/scheduling/alarm-list";
@@ -93,6 +95,7 @@ export function AlarmFormDialog({ mode, initial, hourFormat, localTimeZone, now,
   const [ringDuration, setRingDuration] = useState<RingDurationId>(initial?.ringDuration ?? DEFAULT_RING_DURATION);
   const [notify, setNotify] = useState<boolean>(initial?.notify ?? false);
   const [error, setError] = useState<string | null>(null);
+  const notificationCapability = useNotificationCapability();
 
   const soundLabel = COMPLETION_SOUNDS.find((option) => option.id === soundId)?.label ?? "Alarm";
   const ringDurationLabel = RING_DURATIONS.find((option) => option.id === ringDuration)?.label ?? "30 sec";
@@ -127,6 +130,37 @@ export function AlarmFormDialog({ mode, initial, hourFormat, localTimeZone, now,
 
   function toggleCustomDay(day: Weekday) {
     setCustomDays((days) => (days.includes(day) ? days.filter((d) => d !== day) : [...days, day]));
+  }
+
+  /**
+   * Phase 7D.2 — the decision itself (`resolveNotifyToggleIntent`) is pure
+   * and directly tested; this handler only executes it. `"request-permission"`
+   * is the one branch that performs a real side effect — calling
+   * `requestPermission()` from this exact click (a genuine user gesture,
+   * never mount/load/save/reconciliation) — and only ever sets the
+   * preference true if that request actually resolves `"granted"`.
+   */
+  function handleNotifyToggle(next: boolean) {
+    const intent = resolveNotifyToggleIntent(next, notificationCapability.capability);
+    if (intent === "set-false") {
+      setNotify(false);
+      return;
+    }
+    if (intent === "set-true") {
+      setNotify(true);
+      return;
+    }
+    if (intent === "request-permission") {
+      notificationCapability.requestPermission().then((result) => {
+        setNotify(result === "granted");
+      });
+      return;
+    }
+    // "no-op" — an attempted OFF -> ON while denied (unsupported never
+    // reaches this handler at all — no switch is rendered for it, see the
+    // notify section below). No request, no state change; the switch's
+    // `checked` prop never moves since `notify` was never set, and the
+    // adjacent "blocked" explanation already stays visible either way.
   }
 
   function handleSave() {
@@ -300,13 +334,54 @@ export function AlarmFormDialog({ mode, initial, hourFormat, localTimeZone, now,
             />
           </div>
 
-          <label className="flex items-center justify-between gap-4">
-            <span>
-              <span className="block text-sm text-foreground">Notify me when this alarm rings</span>
-              <span className="block text-xs text-foreground-muted">Browser permission may be required.</span>
-            </span>
-            <AlarmEnableSwitch checked={notify} onCheckedChange={setNotify} ariaLabel="Notify me when this alarm rings" />
-          </label>
+          {notificationCapability.capability === "unsupported" ? (
+            <div className="rounded-lg border border-border bg-background px-3 py-2.5">
+              <p className="text-sm text-foreground">Notify me when this alarm rings</p>
+              <p className="mt-1 text-xs text-foreground-muted">
+                Browser notifications aren&apos;t supported here — the on-screen alert and sound still work normally.
+              </p>
+              {/* Phase 7D.2 correction — the persisted per-alarm preference
+                  is the user's own data; an unsupported browser can't offer
+                  a working toggle, but must still let them explicitly clear
+                  a previously-set true (e.g. saved from a supporting
+                  browser) rather than only ever showing it as permanently
+                  stuck. Shown only when there is something to turn off. */}
+              {notify && (
+                <button
+                  type="button"
+                  onClick={() => setNotify(false)}
+                  className="mt-2 text-xs font-medium text-accent transition-colors duration-150 hover:text-accent-solid-hover"
+                >
+                  Turn off for this alarm
+                </button>
+              )}
+            </div>
+          ) : (
+            <label className="flex items-center justify-between gap-4 rounded-lg border border-border bg-background px-3 py-2.5">
+              <span className="min-w-0">
+                <span className="block text-sm text-foreground">Notify me when this alarm rings</span>
+                <span className="mt-1 block text-xs text-foreground-muted">
+                  {notificationCapability.capability === "denied"
+                    ? "Browser notifications are blocked — change this in your browser or site settings to enable them."
+                    : "Alarm labels may appear in system notifications. Works only while igniWatch is open."}
+                </span>
+              </span>
+              {/* Phase 7D.2 correction — denied must not blanket-disable
+                  the switch: resolveNotifyToggleIntent already correctly
+                  permits ON -> OFF (always) while blocking OFF -> ON while
+                  denied ("no-op", no request, no visible change, since the
+                  switch is a fully controlled component driven only by the
+                  `notify` prop — an attempted-but-refused ON never even
+                  momentarily renders on). Only an in-flight permission
+                  request still disables the control. */}
+              <AlarmEnableSwitch
+                checked={notify}
+                onCheckedChange={handleNotifyToggle}
+                ariaLabel="Notify me when this alarm rings"
+                disabled={notificationCapability.isRequesting}
+              />
+            </label>
+          )}
 
           {error && (
             <div role="alert" className="flex items-start gap-2 rounded-lg border border-border bg-background px-3 py-2.5">
