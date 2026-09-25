@@ -62,6 +62,18 @@ export type ActiveOccurrence = {
   readonly label: string;
   readonly soundId: CompletionSoundId;
   readonly ringDuration: RingDurationId;
+  /**
+   * Phase 7D.3a — the definition's `notify` preference, snapshotted at the
+   * same activation moment as `label`/`soundId`/`ringDuration` above, for
+   * the identical reason: an edit to the alarm's notify preference while
+   * this occurrence is already active must never retroactively change
+   * whether *this* occurrence is notification-eligible. A future occurrence
+   * of the same definition (a different `occurrenceKey`) picks up whatever
+   * `notify` value the definition holds at *its own* activation time. Read,
+   * not written, by `lib/notifications/notification-policy.ts` — this
+   * module itself has no notification-eligibility logic of its own.
+   */
+  readonly notify: boolean;
 };
 
 export type RingingCoordinatorState = {
@@ -95,6 +107,7 @@ function toActiveOccurrence(resolution: DueOccurrenceResolution): ActiveOccurren
     label: definition.label,
     soundId: definition.soundId ?? DEFAULT_COMPLETION_SOUND,
     ringDuration: definition.ringDuration ?? DEFAULT_RING_DURATION,
+    notify: definition.notify,
   };
 }
 

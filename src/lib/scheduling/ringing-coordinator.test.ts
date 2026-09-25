@@ -35,11 +35,16 @@ function makeDefinition(id: string, overrides: Partial<ScheduledItemDefinition> 
 function makeDue(
   id: string,
   occurrenceInstant: number,
-  options: { soundId?: CompletionSoundId; ringDuration?: RingDurationId; label?: string } = {},
+  options: { soundId?: CompletionSoundId; ringDuration?: RingDurationId; label?: string; notify?: boolean } = {},
 ): DueOccurrenceResolution {
   return {
     status: "due",
-    definition: makeDefinition(id, { soundId: options.soundId, ringDuration: options.ringDuration, label: options.label ?? "" }),
+    definition: makeDefinition(id, {
+      soundId: options.soundId,
+      ringDuration: options.ringDuration,
+      label: options.label ?? "",
+      notify: options.notify ?? false,
+    }),
     occurrenceInstant,
     occurrenceKey: `${id}:${occurrenceInstant}`,
   };
@@ -129,6 +134,39 @@ describe("reconcileDue", () => {
     reconcileDue(initial, [makeDue("a", T0, { soundId: "bell" })]);
     expect(initial.activeDue).toEqual([]);
     expect([...initial.audioAttemptedKeys]).toEqual(snapshotKeys);
+  });
+});
+
+describe("ActiveOccurrence.notify snapshot (Phase 7D.3a)", () => {
+  it("R. snapshots notify=true from the definition when the occurrence activates", () => {
+    const state = reconcileDue(createInitialRingingCoordinatorState(), [makeDue("a", T0, { soundId: "bell", notify: true })]);
+    expect(state.activeDue[0].notify).toBe(true);
+  });
+
+  it("S. snapshots notify=false from the definition when the occurrence activates", () => {
+    const state = reconcileDue(createInitialRingingCoordinatorState(), [makeDue("a", T0, { soundId: "bell", notify: false })]);
+    expect(state.activeDue[0].notify).toBe(false);
+  });
+
+  it("T. changing the definition's notify preference after activation does not mutate the already-created ActiveOccurrence snapshot", () => {
+    const dueAtActivation = makeDue("a", T0, { soundId: "bell", notify: true });
+    let state = reconcileDue(createInitialRingingCoordinatorState(), [dueAtActivation]);
+    expect(state.activeDue[0].notify).toBe(true);
+
+    // A later reconciliation pass reporting the *same* occurrenceKey but with
+    // notify now flipped to false (as if the definition had been edited)
+    // must not change the already-active snapshot — reconcileDue unions by
+    // occurrenceKey and leaves an already-present entry untouched, exactly
+    // like it already does for soundId/ringDuration/label.
+    const sameOccurrenceEdited = makeDue("a", T0, { soundId: "bell", notify: false });
+    state = reconcileDue(state, [sameOccurrenceEdited]);
+    expect(state.activeDue[0].notify).toBe(true);
+  });
+
+  it("a Sound Off occurrence still snapshots its own notify value independent of soundId", () => {
+    const state = reconcileDue(createInitialRingingCoordinatorState(), [makeDue("a", T0, { soundId: "none", notify: true })]);
+    expect(state.activeDue[0].notify).toBe(true);
+    expect(state.activeDue[0].soundId).toBe("none");
   });
 });
 

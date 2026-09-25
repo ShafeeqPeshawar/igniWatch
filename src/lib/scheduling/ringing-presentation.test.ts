@@ -20,6 +20,7 @@ function makeOccurrence(overrides: Partial<ActiveOccurrence> = {}): ActiveOccurr
     label: "",
     soundId: "bell",
     ringDuration: "30s",
+    notify: false,
     ...overrides,
   };
 }
