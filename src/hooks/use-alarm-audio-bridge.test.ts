@@ -106,6 +106,103 @@ describe("getAlarmAudioSession", () => {
   });
 });
 
+// Phase 7D.4 fix — the "has a usable AudioContext been constructed yet"
+// readiness signal `useAlarmAudioBridge`/`usePrimeAlarmAudioOnFirstGesture`
+// both subscribe to. `isAudioContextReady`/a listener-subscribe test are
+// the only genuinely new PURE logic this fix introduces — the React
+// hooks' own retry/listener-attach behavior (whether a readiness change
+// actually re-triggers `session.start()` for the correct still-current
+// owner, and the window-listener attach/detach lifecycle) cannot be
+// meaningfully unit-tested without rendering `useAlarmAudioBridge`/
+// `usePrimeAlarmAudioOnFirstGesture` — both React effects — which this
+// codebase's standing no-component-testing-dependency policy (see
+// CLAUDE.md) deliberately avoids; that behavior is verified by direct
+// code-structure review (see both hooks' own doc comments) and by human
+// browser retesting instead, exactly like this file's own pre-existing
+// "Once's synchronous natural-completion callback" ordering claim was
+// verified the same way, never by a direct unit test.
+describe("isAudioContextReady (Phase 7D.4)", () => {
+  it("1. starts false when no AudioContext has ever been constructed", async () => {
+    const { isAudioContextReady } = await import("./use-alarm-audio-bridge");
+    expect(isAudioContextReady()).toBe(false);
+  });
+
+  it("stays false merely from calling getAlarmAudioSession (no priming occurred)", async () => {
+    const { isAudioContextReady, getAlarmAudioSession } = await import("./use-alarm-audio-bridge");
+    getAlarmAudioSession();
+    expect(isAudioContextReady()).toBe(false);
+  });
+
+  it("2. a successful first prime transitions readiness to true", async () => {
+    stubAudioContext();
+    const { isAudioContextReady, primeAlarmAudio } = await import("./use-alarm-audio-bridge");
+    expect(isAudioContextReady()).toBe(false);
+    primeAlarmAudio();
+    expect(isAudioContextReady()).toBe(true);
+  });
+
+  it("3. repeated successful primes do not produce repeated readiness notifications", async () => {
+    stubAudioContext();
+    const { primeAlarmAudio, subscribeToAudioContextReady } = await import("./use-alarm-audio-bridge");
+    let notifyCount = 0;
+    const unsubscribe = subscribeToAudioContextReady(() => {
+      notifyCount++;
+    });
+
+    primeAlarmAudio();
+    primeAlarmAudio();
+    primeAlarmAudio();
+
+    expect(notifyCount).toBe(1);
+    unsubscribe();
+  });
+
+  it("4a. an unsupported browser (no AudioContext constructor) never transitions readiness", async () => {
+    const { isAudioContextReady, primeAlarmAudio } = await import("./use-alarm-audio-bridge");
+    primeAlarmAudio();
+    expect(isAudioContextReady()).toBe(false);
+  });
+
+  it("4b. a throwing AudioContext constructor never transitions readiness", async () => {
+    class ThrowingAudioContext {
+      constructor() {
+        throw new Error("construction blocked");
+      }
+    }
+    vi.stubGlobal("window", { AudioContext: ThrowingAudioContext });
+    const { isAudioContextReady, primeAlarmAudio } = await import("./use-alarm-audio-bridge");
+
+    primeAlarmAudio();
+
+    expect(isAudioContextReady()).toBe(false);
+  });
+
+  it("11. existing repeated-priming behavior is unaffected — still constructs exactly one AudioContext", async () => {
+    const { getConstructedCount } = stubAudioContext();
+    const { primeAlarmAudio } = await import("./use-alarm-audio-bridge");
+
+    primeAlarmAudio();
+    primeAlarmAudio();
+    primeAlarmAudio();
+
+    expect(getConstructedCount()).toBe(1);
+  });
+
+  it("unsubscribing stops further readiness notifications", async () => {
+    stubAudioContext();
+    const { primeAlarmAudio, subscribeToAudioContextReady } = await import("./use-alarm-audio-bridge");
+    let notifyCount = 0;
+    const unsubscribe = subscribeToAudioContextReady(() => {
+      notifyCount++;
+    });
+    unsubscribe();
+
+    primeAlarmAudio();
+
+    expect(notifyCount).toBe(0);
+  });
+});
+
 // `attemptResumeIfSuspended` (Phase 7C2.5 hardening) — the bridge's
 // best-effort re-resume of a possibly browser-re-suspended AudioContext,
 // called immediately before starting an owner's audio session. It is a

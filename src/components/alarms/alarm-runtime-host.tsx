@@ -1,7 +1,7 @@
 "use client";
 
 import { useAlarmRuntime } from "@/hooks/use-alarm-runtime";
-import { useAlarmAudioBridge } from "@/hooks/use-alarm-audio-bridge";
+import { useAlarmAudioBridge, usePrimeAlarmAudioOnFirstGesture } from "@/hooks/use-alarm-audio-bridge";
 import { useAlarmNotificationBridge } from "@/hooks/use-alarm-notification-bridge";
 import { AlarmRingingSurface } from "./alarm-ringing-surface";
 
@@ -25,7 +25,11 @@ import { AlarmRingingSurface } from "./alarm-ringing-surface";
  * module-level store for coordinator state that nothing else needs yet.
  * `useAlarmAudioBridge` is called from here too, alongside `useAlarmRuntime`
  * — one bridge instance, reacting only to `currentAudioOwnerKey` (see that
- * hook's own doc comment for the full ordering proof). `useAlarmNotificationBridge`
+ * hook's own doc comment for the full ordering proof). `usePrimeAlarmAudioOnFirstGesture`
+ * (Phase 7D.4 fix) is mounted alongside it — the page-wide, one-time
+ * gesture listener that closes the reload-within-grace audio gap
+ * `AlarmFormDialog`'s Save-only priming left open (see that hook's own doc
+ * comment). `useAlarmNotificationBridge`
  * (Phase 7D.3b) is a third, independent bridge instance, consuming only
  * `activeDue`/`hourFormat`/`localTimeZone` from the same single runtime —
  * never `currentAudioOwnerKey` or anything audio-related, by design (see
@@ -42,6 +46,7 @@ import { AlarmRingingSurface } from "./alarm-ringing-surface";
 export function AlarmRuntimeHost() {
   const runtime = useAlarmRuntime();
   useAlarmAudioBridge(runtime.activeDue, runtime.currentAudioOwnerKey, runtime.handleAudioTurnFinished);
+  usePrimeAlarmAudioOnFirstGesture();
   useAlarmNotificationBridge(runtime.activeDue, runtime.hourFormat, runtime.localTimeZone);
   return <AlarmRingingSurface runtime={runtime} />;
 }
