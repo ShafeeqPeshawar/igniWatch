@@ -3,6 +3,7 @@ import {
   formatRingingAnnouncement,
   formatRingingHeading,
   formatRingingOccurrenceTime,
+  resolveActiveOccurrenceHeading,
   ringingDismissButtonId,
   splitRingingTime,
 } from "./ringing-presentation";
@@ -37,6 +38,22 @@ describe("formatRingingHeading", () => {
   it("reads as 'N alarms ringing' for more than one", () => {
     expect(formatRingingHeading(2)).toBe("2 alarms ringing");
     expect(formatRingingHeading(5)).toBe("5 alarms ringing");
+  });
+});
+
+describe("resolveActiveOccurrenceHeading (Phase 7E.2 — frozen per Phase 7E.1, single-occurrence only)", () => {
+  it("reads 'Alarm ringing' for an Alarm — identical wording to formatRingingHeading(1)", () => {
+    expect(resolveActiveOccurrenceHeading("alarm")).toBe("Alarm ringing");
+    expect(resolveActiveOccurrenceHeading("alarm")).toBe(formatRingingHeading(1));
+  });
+
+  it("reads 'Reminder due' for a Reminder, never 'ringing'", () => {
+    expect(resolveActiveOccurrenceHeading("reminder")).toBe("Reminder due");
+    expect(resolveActiveOccurrenceHeading("reminder")).not.toContain("ringing");
+  });
+
+  it("does not affect formatRingingHeading's own multi-count behavior", () => {
+    expect(formatRingingHeading(2)).toBe("2 alarms ringing");
   });
 });
 

@@ -10,10 +10,33 @@
 
 import { formatZoneTime, type HourFormat } from "@/lib/timezone/timezone-format";
 import type { ActiveOccurrence } from "./ringing-coordinator";
+import type { ScheduledItemKind } from "./scheduled-item";
 
 /** "Alarm ringing" (one active occurrence) / "N alarms ringing" (more than one) — the surface's persistent visible heading. */
 export function formatRingingHeading(activeCount: number): string {
   return activeCount > 1 ? `${activeCount} alarms ringing` : "Alarm ringing";
+}
+
+/**
+ * Phase 7E.2 — the frozen single-occurrence active heading by kind
+ * (docs/ARCHITECTURE.md, "Phase 7E.1"): Alarm reads **"Alarm ringing"**
+ * (identical to `formatRingingHeading(1)`, kept as a separate function
+ * rather than merged into it — see below), Reminder reads **"Reminder
+ * due"**, never "ringing."
+ *
+ * **Deliberately does not handle counts or mixed Alarm+Reminder groups.**
+ * `formatRingingHeading` above already owns the multi-occurrence Alarm
+ * heading ("N alarms ringing"), wired into the live `AlarmRingingSurface`;
+ * extending it to also cover a mixed count (e.g. one Alarm + two Reminders
+ * simultaneously active) is a genuine presentation-design question this
+ * module has no basis to guess at yet — explicitly deferred to Phase 7E.4,
+ * per the Phase 7E.1 freeze's own instruction not to guess at
+ * undecided mixed-heading wording. This function is therefore scoped to
+ * exactly the case that's already unambiguous: a single active occurrence
+ * of a known kind. Not yet wired into any component this phase.
+ */
+export function resolveActiveOccurrenceHeading(kind: ScheduledItemKind): string {
+  return kind === "reminder" ? "Reminder due" : "Alarm ringing";
 }
 
 /** The occurrence's own fixed instant, formatted per the shared 12/24-hour preference — never a recomputed "next occurrence," since a ringing occurrence's time is already a fixed, past fact, not a future prediction. */

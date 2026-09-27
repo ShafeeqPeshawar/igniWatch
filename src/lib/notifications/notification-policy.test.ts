@@ -162,30 +162,53 @@ describe("resolveStaleNotificationKeys", () => {
 
 describe("resolveNotificationContent", () => {
   it("1. uses the occurrence's label as the body when present", () => {
-    const content = resolveNotificationContent({ occurrenceKey: "a:1", label: "Morning workout" }, "09:00");
+    const content = resolveNotificationContent({ occurrenceKey: "a:1", label: "Morning workout", kind: "alarm" }, "09:00");
     expect(content.body).toBe("Morning workout");
   });
 
   it("2. falls back to the already-formatted occurrence time when there is no label", () => {
-    const content = resolveNotificationContent({ occurrenceKey: "a:1", label: "" }, "09:00");
+    const content = resolveNotificationContent({ occurrenceKey: "a:1", label: "", kind: "alarm" }, "09:00");
     expect(content.body).toBe("09:00");
   });
 
   it("3. the tag derives from occurrenceKey, prefixed", () => {
-    const content = resolveNotificationContent({ occurrenceKey: "a:1700000000000", label: "" }, "09:00");
+    const content = resolveNotificationContent({ occurrenceKey: "a:1700000000000", label: "", kind: "alarm" }, "09:00");
     expect(content.tag).toBe("igniwatch-alarm-a:1700000000000");
   });
 
   it("5. two different occurrenceKeys produce two distinct tags", () => {
-    const first = resolveNotificationContent({ occurrenceKey: "a:1", label: "" }, "09:00");
-    const second = resolveNotificationContent({ occurrenceKey: "a:2", label: "" }, "09:00");
+    const first = resolveNotificationContent({ occurrenceKey: "a:1", label: "", kind: "alarm" }, "09:00");
+    const second = resolveNotificationContent({ occurrenceKey: "a:2", label: "", kind: "alarm" }, "09:00");
     expect(first.tag).not.toBe(second.tag);
   });
 
-  it("the title is always the fixed 'Alarm · igniWatch' string, regardless of label/time", () => {
-    const labeled = resolveNotificationContent({ occurrenceKey: "a:1", label: "Wake up" }, "09:00");
-    const unlabeled = resolveNotificationContent({ occurrenceKey: "b:1", label: "" }, "17:30");
+  it("an Alarm's title is unchanged — the fixed 'Alarm · igniWatch' string, regardless of label/time", () => {
+    const labeled = resolveNotificationContent({ occurrenceKey: "a:1", label: "Wake up", kind: "alarm" }, "09:00");
+    const unlabeled = resolveNotificationContent({ occurrenceKey: "b:1", label: "", kind: "alarm" }, "17:30");
     expect(labeled.title).toBe("Alarm · igniWatch");
     expect(unlabeled.title).toBe("Alarm · igniWatch");
+  });
+
+  // Phase 7E.2 — kind-aware content, per the Phase 7E.1 freeze.
+  it("a Reminder's title reads 'Reminder · igniWatch', never 'Alarm'", () => {
+    const content = resolveNotificationContent({ occurrenceKey: "r:1", label: "Call John", kind: "reminder" }, "16:00");
+    expect(content.title).toBe("Reminder · igniWatch");
+    expect(content.title).not.toContain("Alarm");
+  });
+
+  it("a Reminder's body uses its required message, exactly like a labeled Alarm's body logic", () => {
+    const content = resolveNotificationContent({ occurrenceKey: "r:1", label: "Check the oven", kind: "reminder" }, "16:00");
+    expect(content.body).toBe("Check the oven");
+  });
+
+  it("Reminder content never says 'Alarm' anywhere (title or body)", () => {
+    const content = resolveNotificationContent({ occurrenceKey: "r:1", label: "Call John", kind: "reminder" }, "16:00");
+    expect(content.title).not.toContain("Alarm");
+    expect(content.body).not.toContain("Alarm");
+  });
+
+  it("Reminder tag uses the same prefix convention as Alarm — an internal dedup key, not kind-differentiated content", () => {
+    const content = resolveNotificationContent({ occurrenceKey: "r:1700000000000", label: "Call John", kind: "reminder" }, "16:00");
+    expect(content.tag).toBe("igniwatch-alarm-r:1700000000000");
   });
 });

@@ -13,7 +13,7 @@ import {
 } from "./ringing-coordinator";
 import type { CompletionSoundId } from "@/lib/audio/completion-sounds";
 import type { RingDurationId } from "@/lib/audio/alarm-schedule";
-import type { ScheduledItemDefinition } from "./scheduled-item";
+import type { ScheduledItemDefinition, ScheduledItemKind } from "./scheduled-item";
 
 const CREATED_AT = Date.UTC(2026, 5, 15, 6, 0, 0);
 
@@ -35,7 +35,7 @@ function makeDefinition(id: string, overrides: Partial<ScheduledItemDefinition> 
 function makeDue(
   id: string,
   occurrenceInstant: number,
-  options: { soundId?: CompletionSoundId; ringDuration?: RingDurationId; label?: string; notify?: boolean } = {},
+  options: { soundId?: CompletionSoundId; ringDuration?: RingDurationId; label?: string; notify?: boolean; kind?: ScheduledItemKind } = {},
 ): DueOccurrenceResolution {
   return {
     status: "due",
@@ -44,6 +44,7 @@ function makeDue(
       ringDuration: options.ringDuration,
       label: options.label ?? "",
       notify: options.notify ?? false,
+      kind: options.kind ?? "alarm",
     }),
     occurrenceInstant,
     occurrenceKey: `${id}:${occurrenceInstant}`,
@@ -167,6 +168,29 @@ describe("ActiveOccurrence.notify snapshot (Phase 7D.3a)", () => {
     const state = reconcileDue(createInitialRingingCoordinatorState(), [makeDue("a", T0, { soundId: "none", notify: true })]);
     expect(state.activeDue[0].notify).toBe(true);
     expect(state.activeDue[0].soundId).toBe("none");
+  });
+});
+
+describe("ActiveOccurrence.kind — mixed Alarm+Reminder pure data distinction (Phase 7E.2)", () => {
+  it("simultaneously-active Alarm and Reminder occurrences each retain their own correct kind, with no live definition lookup needed", () => {
+    const state = reconcileDue(createInitialRingingCoordinatorState(), [
+      makeDue("alarm-a", T0, { kind: "alarm", label: "" }),
+      makeDue("reminder-r", T0, { kind: "reminder", label: "Call John" }),
+    ]);
+    expect(state.activeDue).toHaveLength(2);
+    const alarmOccurrence = state.activeDue.find((occurrence) => occurrence.definitionId === "alarm-a");
+    const reminderOccurrence = state.activeDue.find((occurrence) => occurrence.definitionId === "reminder-r");
+    expect(alarmOccurrence?.kind).toBe("alarm");
+    expect(reminderOccurrence?.kind).toBe("reminder");
+  });
+
+  it("kind snapshot is unaffected by coordinator ordering/ownership — an Alarm and a Reminder due at the same instant order deterministically by occurrenceKey, unaffected by kind", () => {
+    const state = reconcileDue(createInitialRingingCoordinatorState(), [
+      makeDue("z-reminder", T0, { kind: "reminder", label: "Check the oven", soundId: "none" }),
+      makeDue("a-alarm", T0, { kind: "alarm", soundId: "bell" }),
+    ]);
+    // Existing, unmodified ordering rule: occurrenceInstant ascending, ties broken by occurrenceKey — kind plays no role.
+    expect(state.activeDue.map((occurrence) => occurrence.definitionId)).toEqual(["a-alarm", "z-reminder"]);
   });
 });
 

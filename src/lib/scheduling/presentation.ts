@@ -13,7 +13,7 @@ import { currentWallTimeParts } from "@/lib/timezone/wall-time";
 import { formatZoneTime, type HourFormat } from "@/lib/timezone/timezone-format";
 import { getNextOccurrence } from "./occurrence";
 import type { MissedOccurrenceResolution, OccurrenceResolution } from "./due-resolution";
-import { normalizeWeekdays, type RecurrenceRule, type ScheduledItemDefinition, type Weekday } from "./scheduled-item";
+import { normalizeWeekdays, type RecurrenceRule, type ScheduledItemDefinition, type ScheduledItemKind, type Weekday } from "./scheduled-item";
 
 const WEEKDAYS_MON_FRI: readonly Weekday[] = ["mon", "tue", "wed", "thu", "fri"];
 
@@ -173,4 +173,38 @@ export function resolveMissedOccurrenceForDisplay(
   if (resolution.status !== "missed") return null;
   if (activeOccurrenceKeys.has(resolution.occurrenceKey)) return null;
   return resolution;
+}
+
+/**
+ * Phase 7E.2 — the frozen per-kind acknowledgement verb (docs/ARCHITECTURE.md,
+ * "Phase 7E.1"): Alarm reads **Dismiss**, Reminder reads **Done**. Both
+ * verbs route through the identical, unmodified `acknowledgeOccurrence`
+ * primitive (`scheduled-item.ts`) — this function only decides *which word
+ * to show*, never how acknowledgement itself works, and is deliberately
+ * this small rather than a lookup table/strategy object, since there are
+ * exactly two kinds and neither is likely to grow a third meaning. Not yet
+ * wired into any component — `AlarmRow`/`AlarmRingingSurface` still show
+ * their own hardcoded "Dismiss" text, unchanged this phase (no Alarm UI is
+ * touched in 7E.2); a future Reminder-facing surface (7E.3/7E.4) calls this
+ * to avoid a scattered `kind === "reminder" ? "Done" : "Dismiss"` check in
+ * component code.
+ */
+export function resolveOccurrenceActionLabel(kind: ScheduledItemKind): "Dismiss" | "Done" {
+  return kind === "reminder" ? "Done" : "Dismiss";
+}
+
+/**
+ * Phase 7E.2 — the frozen per-kind past-due term (docs/ARCHITECTURE.md,
+ * "Phase 7E.1"): Alarm reads **Missed**, Reminder reads **Overdue** — never
+ * "Missed" in Reminder-facing UI. Purely a word choice on top of the
+ * already-frozen, unmodified Phase 7D.1 invariant this module's own
+ * `resolveMissedOccurrenceForDisplay` already implements (schedule-missed
+ * AND not currently active in the authoritative runtime) — this function
+ * takes no occurrence/resolution input at all, since the *classification*
+ * is already fully decided elsewhere; it only ever answers "what word for
+ * this kind." Not yet wired into `AlarmRow`, whose "Missed" text remains
+ * its own hardcoded literal, unchanged this phase.
+ */
+export function resolvePastDueLabel(kind: ScheduledItemKind): "Missed" | "Overdue" {
+  return kind === "reminder" ? "Overdue" : "Missed";
 }

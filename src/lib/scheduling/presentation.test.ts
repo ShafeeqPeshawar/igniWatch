@@ -5,6 +5,8 @@ import {
   formatNextOccurrenceLabel,
   formatRecurrenceSummary,
   resolveMissedOccurrenceForDisplay,
+  resolveOccurrenceActionLabel,
+  resolvePastDueLabel,
 } from "./presentation";
 import { resolveItemOccurrence } from "./due-resolution";
 import { occurrenceKey } from "./occurrence";
@@ -246,5 +248,26 @@ describe("resolveMissedOccurrenceForDisplay — composition with the real resolv
     const activeKeys = new Set([keyA]); // only A is active in the runtime; B was never activated
     expect(resolveMissedOccurrenceForDisplay(resolutionA, activeKeys)).toBeNull();
     expect(resolveMissedOccurrenceForDisplay(resolutionB, activeKeys)).toEqual(resolutionB);
+  });
+});
+
+describe("resolveOccurrenceActionLabel (Phase 7E.2 — frozen per Phase 7E.1)", () => {
+  it("reads 'Dismiss' for an Alarm", () => {
+    expect(resolveOccurrenceActionLabel("alarm")).toBe("Dismiss");
+  });
+
+  it("reads 'Done' for a Reminder", () => {
+    expect(resolveOccurrenceActionLabel("reminder")).toBe("Done");
+  });
+});
+
+describe("resolvePastDueLabel (Phase 7E.2 — frozen per Phase 7E.1)", () => {
+  it("reads 'Missed' for an Alarm", () => {
+    expect(resolvePastDueLabel("alarm")).toBe("Missed");
+  });
+
+  it("reads 'Overdue' for a Reminder, never 'Missed'", () => {
+    expect(resolvePastDueLabel("reminder")).toBe("Overdue");
+    expect(resolvePastDueLabel("reminder")).not.toBe("Missed");
   });
 });

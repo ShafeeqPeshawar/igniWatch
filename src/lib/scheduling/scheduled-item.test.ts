@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  REMINDER_DEFAULT_RING_DURATION,
+  REMINDER_DEFAULT_SOUND_ID,
   WEEKDAY_ORDER,
   acknowledgeOccurrence,
   isValidCalendarDate,
@@ -266,5 +268,15 @@ describe("acknowledgeOccurrence", () => {
     expect(next.enabled).toBe(baseAlarm.enabled);
     expect(next.notify).toBe(baseAlarm.notify);
     expect(next.createdAt).toBe(baseAlarm.createdAt);
+  });
+});
+
+describe("Reminder creation defaults (Phase 7E.2)", () => {
+  it("REMINDER_DEFAULT_SOUND_ID is the existing canonical Sound Off value", () => {
+    expect(REMINDER_DEFAULT_SOUND_ID).toBe("none");
+  });
+
+  it("REMINDER_DEFAULT_RING_DURATION is the existing canonical once-only value", () => {
+    expect(REMINDER_DEFAULT_RING_DURATION).toBe("once");
   });
 });

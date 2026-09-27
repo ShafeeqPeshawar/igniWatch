@@ -32,6 +32,7 @@
  */
 
 import type { ActiveOccurrence } from "@/lib/scheduling/ringing-coordinator";
+import type { ScheduledItemKind } from "@/lib/scheduling/scheduled-item";
 import type { NotificationCapabilityState } from "./notification-capability";
 
 export type NotificationEligibilityInput = {
@@ -100,7 +101,11 @@ export function resolveStaleNotificationKeys(
   return stale;
 }
 
-const NOTIFICATION_TITLE = "Alarm · igniWatch";
+/** Phase 7E.2 — kind-aware, per the Phase 7E.1 freeze (docs/ARCHITECTURE.md): an Alarm notification and a Reminder notification must not read identically. Alarm's own title/behavior is completely unchanged from Phase 7D.3b. */
+const NOTIFICATION_TITLE: Record<ScheduledItemKind, string> = {
+  alarm: "Alarm · igniWatch",
+  reminder: "Reminder · igniWatch",
+};
 
 export type NotificationContent = {
   readonly title: string;
@@ -111,19 +116,34 @@ export type NotificationContent = {
 /**
  * Phase 7D.3b — pure notification title/body/tag construction, extracted
  * so it's directly unit-testable without any browser `Notification` object
- * or React rendering. Takes the occurrence's own `occurrenceKey`/`label`
- * (never a live definition lookup) plus an already-formatted time string —
- * the caller computes that via the existing, unmodified
+ * or React rendering. Takes the occurrence's own `occurrenceKey`/`label`/`kind`
+ * (never a live definition lookup — `ActiveOccurrence.kind` is itself an
+ * activation-time snapshot, already frozen since Phase 7C2.2, so this
+ * function is stable against a definition edited after activation exactly
+ * like `label` already is) plus an already-formatted time string — the
+ * caller computes that via the existing, unmodified
  * `formatRingingOccurrenceTime` (`ringing-presentation.ts`), so this module
  * never becomes a second time-formatting implementation and has no
  * `timeZone`/`hourFormat`-shaped parameter of its own.
+ *
+ * **Phase 7E.2 — kind-aware title, per the Phase 7E.1 freeze.** Body
+ * logic is deliberately unchanged/shared for both kinds: a Reminder's
+ * `label` is guaranteed non-empty by domain validation
+ * (`normalizeLabel`/`isValidScheduledItemDefinition`), so the existing
+ * `label ? label : formattedOccurrenceTime` fallback already resolves to
+ * "use the message" for every real Reminder occurrence without any new
+ * branch — the time-fallback path remains reachable only for an unlabeled
+ * Alarm, exactly as before. `tag` is intentionally left as the existing
+ * `igniwatch-alarm-` prefix regardless of `kind` — it is an internal,
+ * never-user-visible OS-level dedup key, not display content, so there is
+ * no product reason to make it kind-aware.
  */
 export function resolveNotificationContent(
-  occurrence: Pick<ActiveOccurrence, "occurrenceKey" | "label">,
+  occurrence: Pick<ActiveOccurrence, "occurrenceKey" | "label" | "kind">,
   formattedOccurrenceTime: string,
 ): NotificationContent {
   return {
-    title: NOTIFICATION_TITLE,
+    title: NOTIFICATION_TITLE[occurrence.kind],
     body: occurrence.label ? occurrence.label : formattedOccurrenceTime,
     tag: `igniwatch-alarm-${occurrence.occurrenceKey}`,
   };

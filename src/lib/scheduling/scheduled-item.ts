@@ -196,6 +196,27 @@ export function isValidRecurrenceRule(rule: RecurrenceRule): boolean {
 
 export type ScheduledItemKind = "alarm" | "reminder";
 
+/**
+ * Phase 7E.2 — the frozen Reminder-creation defaults (docs/ARCHITECTURE.md,
+ * "Phase 7E.1"), as plain, directly-testable constants rather than a
+ * factory/builder — there is no existing "default scheduled item" factory
+ * anywhere in this codebase for Alarm to mirror either (Alarm's own
+ * defaults live as plain literals inline in `AlarmFormDialog`'s own
+ * `useState` initializers), so introducing one now, for Reminder alone,
+ * would be a new abstraction this phase doesn't need. These two constants
+ * exist only because their *values* encode a non-obvious business rule
+ * (which `CompletionSoundId`/`RingDurationId` literal means "off"/"plays
+ * once") that a future 7E.3 form should reference by name rather than
+ * repeat as a bare string literal — exactly the same reason
+ * `DEFAULT_COMPLETION_SOUND`/`DEFAULT_RING_DURATION` already exist as
+ * plain exported constants in `lib/audio/*` for Alarm's own defaults.
+ * `kind: "reminder"`/`enabled: true`/`notify: false` need no equivalent
+ * constant — they're self-evident literals with no cross-module meaning
+ * to encode.
+ */
+export const REMINDER_DEFAULT_SOUND_ID: CompletionSoundId = "none";
+export const REMINDER_DEFAULT_RING_DURATION: RingDurationId = "once";
+
 export type ScheduledItemDefinition = {
   /** Caller-supplied, stable across the item's lifetime — never generated inside this module. */
   id: string;
