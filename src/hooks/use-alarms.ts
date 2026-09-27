@@ -13,7 +13,7 @@ import {
 } from "@/lib/scheduling/alarm-list";
 import { resolveStoredScheduledItems, serializeScheduledItems, SCHEDULED_ITEMS_STORAGE_KEY } from "@/lib/scheduling/persistence";
 import type { CreateScheduledItemInput, UpdateScheduledItemInput } from "@/lib/scheduling/occurrence";
-import type { ScheduledItemDefinition } from "@/lib/scheduling/scheduled-item";
+import type { ScheduledItemDefinition, ScheduledItemKind } from "@/lib/scheduling/scheduled-item";
 import { resolveLocalTimeZone } from "@/lib/timezone/resolve-local-timezone";
 import { resolveStoredHourFormat, type HourFormat } from "@/lib/timezone/timezone-format";
 import { safeGetItem, safeSetItem } from "@/lib/storage/local-storage";
@@ -107,6 +107,21 @@ function generateAlarmId(): string {
 }
 
 /**
+ * Phase 7E.3 — the `role="status"` announcements below were "Alarm
+ * added"/"Alarm updated"/etc. unconditionally, written before Reminders
+ * existed; left as-is, they would misannounce every Reminder action as an
+ * Alarm one to screen reader users. `kind` is read from the definition
+ * itself wherever the mutation's own input doesn't already carry it
+ * (`undefined` — an id that no longer resolves — degrades to "Alarm",
+ * matching every other missing-id fallback already in this file, and is
+ * unreachable in practice since callers only ever act on an id from the
+ * current list).
+ */
+function announcementKindLabel(kind: ScheduledItemKind | undefined): string {
+  return kind === "reminder" ? "Reminder" : "Alarm";
+}
+
+/**
  * Owns Alarm management state — the persisted list, the shared hour
  * format, and the live (1Hz) wall-clock timestamp `AlarmList`'s
  * next-occurrence labels need. Delegates every real decision to the
@@ -149,7 +164,7 @@ export function useAlarms() {
       const result = addAlarmToList(alarms, { ...input, id: generateAlarmId() }, Date.now(), localTimeZone);
       if (result.ok) {
         commitAlarms(result.list);
-        setAnnouncement("Alarm added");
+        setAnnouncement(`${announcementKindLabel(input.kind)} added`);
       }
       return result;
     },
@@ -161,7 +176,7 @@ export function useAlarms() {
       const result = updateAlarmInList(alarms, id, input, Date.now(), localTimeZone);
       if (result.ok) {
         commitAlarms(result.list);
-        setAnnouncement("Alarm updated");
+        setAnnouncement(`${announcementKindLabel(alarms.find((item) => item.id === id)?.kind)} updated`);
       }
       return result;
     },
@@ -170,16 +185,18 @@ export function useAlarms() {
 
   const removeAlarm = useCallback(
     (id: string) => {
+      const kind = alarms.find((item) => item.id === id)?.kind;
       commitAlarms(removeAlarmFromList(alarms, id));
-      setAnnouncement("Alarm deleted");
+      setAnnouncement(`${announcementKindLabel(kind)} deleted`);
     },
     [alarms],
   );
 
   const setAlarmEnabled = useCallback(
     (id: string, enabled: boolean) => {
+      const kind = alarms.find((item) => item.id === id)?.kind;
       commitAlarms(setAlarmEnabledInList(alarms, id, enabled));
-      setAnnouncement(enabled ? "Alarm enabled" : "Alarm disabled");
+      setAnnouncement(`${announcementKindLabel(kind)} ${enabled ? "enabled" : "disabled"}`);
     },
     [alarms],
   );

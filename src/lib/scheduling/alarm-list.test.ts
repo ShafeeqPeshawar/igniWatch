@@ -6,6 +6,7 @@ import {
   findEarliestUpcomingAlarm,
   removeAlarmFromList,
   setAlarmEnabledInList,
+  sortByNextOccurrenceAscending,
   updateAlarmInList,
 } from "./alarm-list";
 import type { ScheduledItemDefinition } from "./scheduled-item";
@@ -243,5 +244,49 @@ describe("acknowledgeOccurrencesInList (Phase 7C2.4 Dismiss All bug regression)"
       { id: "a", occurrenceKey: "a:100" },
     ]);
     expect(result.find((item) => item.id === "a")!.lastHandledOccurrenceKey).toBe("a:100");
+  });
+});
+
+describe("sortByNextOccurrenceAscending (Phase 7E.3)", () => {
+  const now = Date.UTC(2026, 5, 15, 13, 30, 0); // 14:30 BST — after CREATED_AT
+
+  it("orders enabled items by next-occurrence instant ascending", () => {
+    const list = [
+      makeDefinition({ id: "later", kind: "reminder", label: "z", recurrence: { type: "daily", hour: 22, minute: 0 } }),
+      makeDefinition({ id: "earlier", kind: "reminder", label: "a", recurrence: { type: "daily", hour: 15, minute: 0 } }),
+      makeDefinition({ id: "middle", kind: "reminder", label: "m", recurrence: { type: "daily", hour: 18, minute: 0 } }),
+    ];
+    const sorted = sortByNextOccurrenceAscending(list, now, TIME_ZONE);
+    expect(sorted.map((item) => item.id)).toEqual(["earlier", "middle", "later"]);
+  });
+
+  it("returns a new array — never mutates the input", () => {
+    const list = [makeDefinition({ id: "a" }), makeDefinition({ id: "b" })];
+    const sorted = sortByNextOccurrenceAscending(list, now, TIME_ZONE);
+    expect(sorted).not.toBe(list);
+    expect(list.map((item) => item.id)).toEqual(["a", "b"]); // original order untouched
+  });
+
+  it("sorts disabled/no-next-occurrence items to the end, in their original relative order", () => {
+    const list = [
+      makeDefinition({ id: "disabled-1", enabled: false }),
+      makeDefinition({ id: "scheduled", enabled: true, recurrence: { type: "daily", hour: 15, minute: 0 } }),
+      makeDefinition({ id: "disabled-2", enabled: false }),
+    ];
+    const sorted = sortByNextOccurrenceAscending(list, now, TIME_ZONE);
+    expect(sorted.map((item) => item.id)).toEqual(["scheduled", "disabled-1", "disabled-2"]);
+  });
+
+  it("is stable for two items sharing the exact same next-occurrence instant", () => {
+    const list = [
+      makeDefinition({ id: "first", recurrence: { type: "daily", hour: 15, minute: 0 } }),
+      makeDefinition({ id: "second", recurrence: { type: "daily", hour: 15, minute: 0 } }),
+    ];
+    const sorted = sortByNextOccurrenceAscending(list, now, TIME_ZONE);
+    expect(sorted.map((item) => item.id)).toEqual(["first", "second"]);
+  });
+
+  it("returns an empty array for an empty list", () => {
+    expect(sortByNextOccurrenceAscending([], now, TIME_ZONE)).toEqual([]);
   });
 });

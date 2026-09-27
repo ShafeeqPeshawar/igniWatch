@@ -23,11 +23,22 @@ type DeleteAlarmDialogProps = {
  * (Escape/backdrop-click cancel, a manual Tab trap via the existing
  * `getFocusWrapTarget`) — deliberately smaller, since this dialog has
  * exactly two buttons and no form fields. Reuses `formatAlarmDisplayTime`
- * (the same helper `AlarmRow` uses for its own hero time) so the alarm
- * named in this confirmation is always identified identically to how the
- * row identifies it — never a second, independently-derived time string.
- * Deletion itself is not this component's concern: `onConfirm` is the
- * caller's existing `removeAlarm`, invoked once, nothing new here.
+ * (the same helper `AlarmRow`/`ReminderRow` both use for their own
+ * scheduling text) so the item named in this confirmation is always
+ * identified identically to how its row identifies it — never a second,
+ * independently-derived time string. Deletion itself is not this
+ * component's concern: `onConfirm` is the caller's existing `removeAlarm`,
+ * invoked once, nothing new here.
+ *
+ * **Phase 7E.3 — kind-aware, the one tiny generalization this shared
+ * confirmation genuinely needed** (`alarm.kind` already exists on the
+ * definition; the component previously ignored it and always said
+ * "alarm"). For `kind: "alarm"`, the heading/message text is byte-for-byte
+ * identical to before this change — confirmed by the unmodified Alarm
+ * delete tests. For `kind: "reminder"` (always labeled, by domain
+ * validation), the heading reads "Delete reminder?" and the message always
+ * uses the labeled phrasing — the unlabeled fallback is Alarm-only,
+ * exactly as before, since a Reminder can never reach it.
  */
 export function DeleteAlarmDialog({ alarm, now, hourFormat, localTimeZone, onCancel, onConfirm }: DeleteAlarmDialogProps) {
   const headingId = useId();
@@ -35,9 +46,11 @@ export function DeleteAlarmDialog({ alarm, now, hourFormat, localTimeZone, onCan
   const dialogRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
 
+  const isReminder = alarm.kind === "reminder";
+  const heading = isReminder ? "Delete reminder?" : "Delete alarm?";
   const time = formatAlarmDisplayTime(alarm, now, localTimeZone, hourFormat);
   const message = alarm.label
-    ? `Delete "${alarm.label}" at ${time}? This can't be undone.`
+    ? `Delete "${alarm.label}"${isReminder ? "" : ` at ${time}`}? This can't be undone.`
     : `Delete the ${time} alarm? This can't be undone.`;
 
   useEffect(() => {
@@ -86,7 +99,7 @@ export function DeleteAlarmDialog({ alarm, now, hourFormat, localTimeZone, onCan
         className="w-full max-w-sm rounded-2xl border border-border bg-surface p-5 shadow-lg"
       >
         <h2 id={headingId} className="text-base font-semibold text-foreground">
-          Delete alarm?
+          {heading}
         </h2>
         <p id={descriptionId} className="mt-2 text-sm text-foreground-muted">
           {message}

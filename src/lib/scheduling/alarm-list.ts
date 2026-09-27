@@ -135,3 +135,36 @@ export function findEarliestUpcomingAlarm(
 
   return earliest;
 }
+
+/**
+ * Phase 7E.3 — a deterministic, next-occurrence-ascending sort, added for
+ * the new Reminder list (Alarm's own list remains unsorted/insertion-order,
+ * unmodified this phase — this function is additive, never applied to
+ * Alarm's existing rendering). Items with no resolvable next occurrence
+ * (disabled, or an already-passed `once`/`relative` with nothing left to
+ * schedule) sort to the end, in their original relative order — a plain
+ * stable sort via `Array.prototype.toSorted`-equivalent semantics (a
+ * fresh array is always returned; the input is never mutated), with no
+ * special-casing beyond "has a next occurrence" vs. "doesn't."
+ */
+export function sortByNextOccurrenceAscending(
+  list: readonly ScheduledItemDefinition[],
+  now: number,
+  timeZone: string,
+): ScheduledItemDefinition[] {
+  const withInstant = list.map((definition, index) => {
+    const result = definition.enabled ? getNextOccurrence(definition, now - 1, timeZone) : { status: "none" as const };
+    const instant = result.status === "occurrence" ? result.instant : null;
+    return { definition, instant, index };
+  });
+
+  withInstant.sort((a, b) => {
+    if (a.instant === null && b.instant === null) return a.index - b.index;
+    if (a.instant === null) return 1;
+    if (b.instant === null) return -1;
+    if (a.instant !== b.instant) return a.instant - b.instant;
+    return a.index - b.index;
+  });
+
+  return withInstant.map((entry) => entry.definition);
+}

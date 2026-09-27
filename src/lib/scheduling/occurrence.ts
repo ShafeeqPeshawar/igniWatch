@@ -143,8 +143,13 @@ function weekdayOf(date: CalendarDate): Weekday {
  * - `"invalid"` → `null`, defensively (a validated definition should
  *   never produce this; this only guards a stored `"once"` date so old
  *   it now falls outside `resolveWallTime`'s supported year range).
+ *
+ * Exported (Human-test fix, Round 1) so `presentation.ts` can resolve the
+ * same instant for a `once` item's management-row display fallback when
+ * `getNextOccurrence` correctly reports no *future* occurrence — reusing
+ * this exact resolution rather than introducing a second one.
  */
-function resolveWallClockInstant(hour: number, minute: number, date: CalendarDate, timeZone: string): number | null {
+export function resolveWallClockInstant(hour: number, minute: number, date: CalendarDate, timeZone: string): number | null {
   const resolution = resolveWallTime({ year: date.year, month: date.month, day: date.day, hour, minute }, timeZone);
   if (resolution.status === "exact") return resolution.instant;
   if (resolution.status === "ambiguous") return resolution.candidates[0].instant;

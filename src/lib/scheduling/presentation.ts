@@ -11,7 +11,7 @@
 
 import { currentWallTimeParts } from "@/lib/timezone/wall-time";
 import { formatZoneTime, type HourFormat } from "@/lib/timezone/timezone-format";
-import { getNextOccurrence } from "./occurrence";
+import { getNextOccurrence, resolveWallClockInstant } from "./occurrence";
 import type { MissedOccurrenceResolution, OccurrenceResolution } from "./due-resolution";
 import { normalizeWeekdays, type RecurrenceRule, type ScheduledItemDefinition, type ScheduledItemKind, type Weekday } from "./scheduled-item";
 
@@ -143,7 +143,53 @@ export function formatAlarmDisplayTime(alarm: ScheduledItemDefinition, now: numb
     return rule.type === "relative" ? "--:--" : formatBareClockReading(rule.hour, rule.minute, hourFormat);
   }
   const next = getNextOccurrence(alarm, now - 1, timeZone);
-  return next.status === "occurrence" ? formatZoneTime(next.instant, timeZone, hourFormat) : "--:--";
+  if (next.status === "occurrence") return formatZoneTime(next.instant, timeZone, hourFormat);
+
+  // Human-test fix (Round 1) — an enabled `once`/`relative` item with no
+  // FUTURE occurrence (its single occurrence has arrived or passed) still
+  // has a truthful scheduled time worth showing: the stored definition
+  // itself, read directly — never a new schedule search, never touching
+  // getNextOccurrence's own "no future occurrence" contract. Shared by
+  // every caller of this function (Alarm and Reminder alike), so a
+  // ringing/past once Alarm and a due/past once or relative Reminder are
+  // both fixed by this one change. Daily/weekly are unaffected — an
+  // enabled recurring rule always has a future occurrence, so this branch
+  // is unreachable for them, preserving their existing behavior exactly.
+  const rule = alarm.recurrence;
+  if (rule.type === "once") return formatBareClockReading(rule.hour, rule.minute, hourFormat);
+  if (rule.type === "relative") return formatZoneTime(rule.targetInstant, timeZone, hourFormat);
+  return "--:--";
+}
+
+/**
+ * The day-label counterpart to `formatAlarmDisplayTime`'s own fallback
+ * above (Human-test fix, Round 1) — for `ReminderRow`'s separate day-word
+ * ("Today"/"Tomorrow"/...) computation, which previously dropped to `null`
+ * for the identical reason (no future occurrence once a `once`/`relative`
+ * item's single occurrence has arrived or passed). Reuses the exact same
+ * `formatNextOccurrenceDayLabel` bucketing a future occurrence already
+ * uses; the only new step is resolving an instant to feed it when there is
+ * no future occurrence to supply one — `targetInstant` directly for
+ * `relative`, or the same DST-aware `resolveWallClockInstant` resolution
+ * `occurrence.ts` already performs internally for a `once` rule's own
+ * forward search, now exported for this exact reuse. Returns `null` for
+ * daily/weekly (unreachable while enabled) or a genuinely unresolvable
+ * `once` date, matching `formatAlarmDisplayTime`'s own final "--:--"
+ * fallback for the same cases. Not used by `AlarmRow` this round — its own
+ * day-label computation is intentionally left untouched.
+ */
+export function resolveOccurrenceDayLabel(definition: ScheduledItemDefinition, now: number, timeZone: string): string | null {
+  if (!definition.enabled) return null;
+  const next = getNextOccurrence(definition, now - 1, timeZone);
+  if (next.status === "occurrence") return formatNextOccurrenceDayLabel(next.instant, now, timeZone);
+
+  const rule = definition.recurrence;
+  if (rule.type === "relative") return formatNextOccurrenceDayLabel(rule.targetInstant, now, timeZone);
+  if (rule.type === "once") {
+    const instant = resolveWallClockInstant(rule.hour, rule.minute, rule.date, timeZone);
+    return instant === null ? null : formatNextOccurrenceDayLabel(instant, now, timeZone);
+  }
+  return null;
 }
 
 /**

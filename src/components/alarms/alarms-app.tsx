@@ -10,10 +10,26 @@ import { HourFormatToggle } from "@/components/world-clock/hour-format-toggle";
 import { AlarmList } from "./alarm-list";
 import { AlarmFormDialog } from "./alarm-form-dialog";
 import { DeleteAlarmDialog } from "./delete-alarm-dialog";
+import { ReminderList } from "./reminder-list";
+import { ReminderFormDialog } from "./reminder-form-dialog";
 
-type DialogState = { mode: "add" } | { mode: "edit"; id: string } | null;
+// Phase 7E.3 — one shared dialog-state shape carrying a `kind`
+// discriminator, rather than two entirely independent state variables:
+// the Alarm and Reminder Add/Edit dialogs are mutually exclusive by
+// construction (only one can ever be open at a time), so one variable is
+// both simpler and structurally guarantees that exclusivity — the same
+// reasoning `AlarmRuntimeHost`'s own doc comments already apply to
+// "mutually exclusive by construction, so one thing suffices" elsewhere
+// in this codebase.
+type DialogState =
+  | { kind: "alarm"; mode: "add" }
+  | { kind: "alarm"; mode: "edit"; id: string }
+  | { kind: "reminder"; mode: "add" }
+  | { kind: "reminder"; mode: "edit"; id: string }
+  | null;
 
 const ADD_ALARM_TRIGGER_ID = "add-alarm-trigger";
+const ADD_REMINDER_TRIGGER_ID = "add-reminder-trigger";
 
 // Visual hierarchy, top to bottom: Alarms identity -> next-alarm hero
 // (time + hour-format preference, one temporal instrument, not two
@@ -27,16 +43,29 @@ export function AlarmsApp() {
   const [dialog, setDialog] = useState<DialogState>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
-  const isReady = alarms.now > 0;
-  const nextAlarm = isReady ? findEarliestUpcomingAlarm(alarms.alarms, alarms.now, alarms.localTimeZone) : null;
-  const hasAlarms = alarms.alarms.length > 0;
+  // Phase 7E.3 — `alarms.alarms` is the shared, combined Alarm+Reminder
+  // list (one scheduling engine, per the Phase 7A architecture decision).
+  // Every place that previously read it directly now reads one of these
+  // two `kind`-filtered views instead, so a Reminder can never leak into
+  // the Alarms section (its list, its "Next Alarm" hero) and vice versa.
+  const alarmDefinitions = alarms.alarms.filter((item) => item.kind === "alarm");
+  const reminderDefinitions = alarms.alarms.filter((item) => item.kind === "reminder");
 
-  const editingDefinition = dialog?.mode === "edit" ? alarms.alarms.find((item) => item.id === dialog.id) ?? null : null;
+  const isReady = alarms.now > 0;
+  const nextAlarm = isReady ? findEarliestUpcomingAlarm(alarmDefinitions, alarms.now, alarms.localTimeZone) : null;
+  const hasAlarms = alarmDefinitions.length > 0;
+  const hasReminders = reminderDefinitions.length > 0;
+
+  const editingAlarm =
+    dialog?.kind === "alarm" && dialog.mode === "edit" ? alarmDefinitions.find((item) => item.id === dialog.id) ?? null : null;
+  const editingReminder =
+    dialog?.kind === "reminder" && dialog.mode === "edit" ? reminderDefinitions.find((item) => item.id === dialog.id) ?? null : null;
   const pendingDeleteAlarm = pendingDeleteId ? alarms.alarms.find((item) => item.id === pendingDeleteId) ?? null : null;
 
   function handleCloseDialog() {
+    const triggerId = dialog?.kind === "reminder" ? ADD_REMINDER_TRIGGER_ID : ADD_ALARM_TRIGGER_ID;
     setDialog(null);
-    document.getElementById(ADD_ALARM_TRIGGER_ID)?.focus();
+    document.getElementById(triggerId)?.focus();
   }
 
   /**
@@ -63,6 +92,12 @@ export function AlarmsApp() {
    */
   const deleteOpenerRef = useRef<HTMLElement | null>(null);
   const deleteCloseReasonRef = useRef<"cancel" | "confirm" | null>(null);
+  // Phase 7E.3 — which Add trigger to fall back to on confirmed deletion
+  // depends on the deleted item's `kind`; captured in `handleConfirmDelete`
+  // (before removal, while `pendingDeleteAlarm` still resolves) since by
+  // the time this effect runs the item — and any way to look its kind back
+  // up — is already gone.
+  const deleteConfirmTriggerIdRef = useRef<string>(ADD_ALARM_TRIGGER_ID);
   const [deleteCloseToken, setDeleteCloseToken] = useState(0);
 
   useEffect(() => {
@@ -87,7 +122,7 @@ export function AlarmsApp() {
       // state's own button if that was the last one) — chosen over
       // "the next alarm's trash icon" since there may be no next alarm,
       // and over doing nothing, which would strand keyboard focus.
-      document.getElementById(ADD_ALARM_TRIGGER_ID)?.focus();
+      document.getElementById(deleteConfirmTriggerIdRef.current)?.focus();
     }
     deleteOpenerRef.current = null;
   }, [deleteCloseToken]);
@@ -111,6 +146,7 @@ export function AlarmsApp() {
   }
 
   function handleConfirmDelete() {
+    deleteConfirmTriggerIdRef.current = pendingDeleteAlarm?.kind === "reminder" ? ADD_REMINDER_TRIGGER_ID : ADD_ALARM_TRIGGER_ID;
     if (pendingDeleteId) alarms.removeAlarm(pendingDeleteId);
     setPendingDeleteId(null);
     deleteCloseReasonRef.current = "confirm";
@@ -154,7 +190,7 @@ export function AlarmsApp() {
             <button
               type="button"
               id={ADD_ALARM_TRIGGER_ID}
-              onClick={() => setDialog({ mode: "add" })}
+              onClick={() => setDialog({ kind: "alarm", mode: "add" })}
               className="inline-flex h-10 items-center gap-1.5 rounded-full bg-accent-solid px-4 text-sm font-medium text-white transition duration-150 hover:bg-accent-solid-hover active:scale-95"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
@@ -163,20 +199,61 @@ export function AlarmsApp() {
           </div>
         )}
         <AlarmList
-          alarms={alarms.alarms}
+          alarms={alarmDefinitions}
           now={alarms.now}
           hourFormat={alarms.hourFormat}
           localTimeZone={alarms.localTimeZone}
           addTriggerId={ADD_ALARM_TRIGGER_ID}
           onToggleEnabled={alarms.setAlarmEnabled}
-          onEdit={(id) => setDialog({ mode: "edit", id })}
+          onEdit={(id) => setDialog({ kind: "alarm", mode: "edit", id })}
           onDelete={handleRequestDelete}
           onClearMissed={alarms.acknowledgeOccurrence}
-          onAdd={() => setDialog({ mode: "add" })}
+          onAdd={() => setDialog({ kind: "alarm", mode: "add" })}
         />
       </div>
 
-      {dialog?.mode === "add" && (
+      {/* Phase 7E.3 — the Reminders section: its own heading, a fixed
+          supporting sentence (unlike Alarms, which needs none — "Alarms"
+          is self-explanatory, "Reminders" benefits from one line
+          distinguishing it: a specific time or a short duration from now),
+          an Add Reminder trigger once reminders exist (mirroring the
+          Alarms section's own header-button pattern immediately above),
+          and the list itself, whose own empty state supplies the sole
+          call to action when there are none yet — never two Add Reminder
+          buttons on screen at once, exactly as Alarms already avoids two
+          Add Alarm buttons. */}
+      <div className="mt-12 w-full border-t border-border pt-9">
+        <div className="mb-4 flex items-start justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-medium uppercase tracking-wide text-accent">Reminders</h2>
+            <p className="mt-1 text-sm text-foreground-muted">Remember something at a specific time or after a short duration.</p>
+          </div>
+          {hasReminders && (
+            <button
+              type="button"
+              id={ADD_REMINDER_TRIGGER_ID}
+              onClick={() => setDialog({ kind: "reminder", mode: "add" })}
+              className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-accent-solid px-4 text-sm font-medium text-white transition duration-150 hover:bg-accent-solid-hover active:scale-95"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Add Reminder
+            </button>
+          )}
+        </div>
+        <ReminderList
+          reminders={reminderDefinitions}
+          now={alarms.now}
+          hourFormat={alarms.hourFormat}
+          localTimeZone={alarms.localTimeZone}
+          addTriggerId={ADD_REMINDER_TRIGGER_ID}
+          onToggleEnabled={alarms.setAlarmEnabled}
+          onEdit={(id) => setDialog({ kind: "reminder", mode: "edit", id })}
+          onDelete={handleRequestDelete}
+          onAdd={() => setDialog({ kind: "reminder", mode: "add" })}
+        />
+      </div>
+
+      {dialog?.kind === "alarm" && dialog.mode === "add" && (
         <AlarmFormDialog
           mode="add"
           initial={null}
@@ -189,10 +266,36 @@ export function AlarmsApp() {
         />
       )}
 
-      {dialog?.mode === "edit" && editingDefinition && (
+      {dialog?.kind === "alarm" && dialog.mode === "edit" && editingAlarm && (
         <AlarmFormDialog
           mode="edit"
-          initial={editingDefinition}
+          initial={editingAlarm}
+          hourFormat={alarms.hourFormat}
+          localTimeZone={alarms.localTimeZone}
+          now={alarms.now}
+          onAdd={alarms.addAlarm}
+          onUpdate={alarms.updateAlarm}
+          onClose={handleCloseDialog}
+        />
+      )}
+
+      {dialog?.kind === "reminder" && dialog.mode === "add" && (
+        <ReminderFormDialog
+          mode="add"
+          initial={null}
+          hourFormat={alarms.hourFormat}
+          localTimeZone={alarms.localTimeZone}
+          now={alarms.now}
+          onAdd={alarms.addAlarm}
+          onUpdate={alarms.updateAlarm}
+          onClose={handleCloseDialog}
+        />
+      )}
+
+      {dialog?.kind === "reminder" && dialog.mode === "edit" && editingReminder && (
+        <ReminderFormDialog
+          mode="edit"
+          initial={editingReminder}
           hourFormat={alarms.hourFormat}
           localTimeZone={alarms.localTimeZone}
           now={alarms.now}

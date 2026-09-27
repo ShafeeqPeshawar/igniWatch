@@ -6,6 +6,7 @@ import {
   formatRecurrenceSummary,
   resolveMissedOccurrenceForDisplay,
   resolveOccurrenceActionLabel,
+  resolveOccurrenceDayLabel,
   resolvePastDueLabel,
 } from "./presentation";
 import { resolveItemOccurrence } from "./due-resolution";
@@ -27,6 +28,10 @@ function makeAlarm(overrides: Partial<ScheduledItemDefinition> = {}): ScheduledI
     lastHandledOccurrenceKey: null,
     ...overrides,
   };
+}
+
+function makeReminder(overrides: Partial<ScheduledItemDefinition> = {}): ScheduledItemDefinition {
+  return makeAlarm({ id: "r1", kind: "reminder", label: "Call John", ...overrides });
 }
 
 describe("formatNextOccurrenceDayLabel", () => {
@@ -151,6 +156,105 @@ describe("formatAlarmDisplayTime", () => {
     const now = Date.UTC(2026, 5, 15, 8, 0, 0);
     const alarm = makeAlarm({ enabled: false, recurrence: { type: "daily", hour: 12, minute: 0 } });
     expect(formatAlarmDisplayTime(alarm, now, TIME_ZONE, "12")).toBe("12:00 PM");
+  });
+
+  it("shows the exact next-occurrence time for a future, enabled once alarm — unchanged by the Human-test fix", () => {
+    const now = Date.UTC(2026, 5, 15, 8, 0, 0);
+    const alarm = makeAlarm({ enabled: true, recurrence: { type: "once", date: { year: 2026, month: 6, day: 15 }, hour: 17, minute: 0 } });
+    expect(formatAlarmDisplayTime(alarm, now, TIME_ZONE, "24")).toBe("17:00");
+  });
+
+  it("Human-test fix (Round 1) — a past/active enabled once alarm shows its actual scheduled clock time, never --:--", () => {
+    const now = Date.UTC(2026, 5, 15, 16, 10, 0); // 17:10 BST — after today's 17:00
+    const alarm = makeAlarm({ enabled: true, recurrence: { type: "once", date: { year: 2026, month: 6, day: 15 }, hour: 17, minute: 0 } });
+    expect(formatAlarmDisplayTime(alarm, now, TIME_ZONE, "24")).toBe("17:00");
+  });
+
+  it("Human-test fix (Round 1) — a past/active enabled once alarm respects the 12-hour format", () => {
+    const now = Date.UTC(2026, 5, 15, 16, 10, 0);
+    const alarm = makeAlarm({ enabled: true, recurrence: { type: "once", date: { year: 2026, month: 6, day: 15 }, hour: 17, minute: 0 } });
+    expect(formatAlarmDisplayTime(alarm, now, TIME_ZONE, "12")).toBe("5:00 PM");
+  });
+
+  it("an enabled daily alarm is unaffected by the fallback (always has a future occurrence, so the fallback branch is unreachable)", () => {
+    const now = Date.UTC(2026, 5, 15, 20, 0, 0); // after today's 18:30 — rolls to tomorrow
+    const alarm = makeAlarm({ enabled: true, recurrence: { type: "daily", hour: 18, minute: 30 } });
+    expect(formatAlarmDisplayTime(alarm, now, TIME_ZONE, "24")).toBe("18:30");
+  });
+
+  it("an enabled weekly alarm is unaffected by the fallback", () => {
+    const now = Date.UTC(2026, 5, 15, 8, 0, 0); // Monday
+    const alarm = makeAlarm({ enabled: true, recurrence: { type: "weekly", days: ["wed"], hour: 9, minute: 0 } });
+    expect(formatAlarmDisplayTime(alarm, now, TIME_ZONE, "24")).toBe("09:00");
+  });
+
+  it("Human-test fix (Round 1) — a future, enabled once Reminder shows its actual next-occurrence time (kind: reminder, unchanged path)", () => {
+    const now = Date.UTC(2026, 5, 15, 8, 0, 0);
+    const reminder = makeReminder({ enabled: true, recurrence: { type: "once", date: { year: 2026, month: 6, day: 15 }, hour: 17, minute: 0 } });
+    expect(formatAlarmDisplayTime(reminder, now, TIME_ZONE, "24")).toBe("17:00");
+  });
+
+  it("Human-test fix (Round 1) — a past/active enabled once Reminder retains its scheduled clock time, never --:--", () => {
+    const now = Date.UTC(2026, 5, 15, 16, 10, 0);
+    const reminder = makeReminder({ enabled: true, recurrence: { type: "once", date: { year: 2026, month: 6, day: 15 }, hour: 17, minute: 0 } });
+    expect(formatAlarmDisplayTime(reminder, now, TIME_ZONE, "24")).toBe("17:00");
+  });
+
+  it("Human-test fix (Round 1) — a future, enabled relative Reminder shows its resolved target time", () => {
+    const now = Date.UTC(2026, 5, 15, 16, 0, 0);
+    const reminder = makeReminder({ enabled: true, recurrence: { type: "relative", targetInstant: now + 30 * 60_000 } }); // 16:30 UTC = 17:30 BST
+    expect(formatAlarmDisplayTime(reminder, now, TIME_ZONE, "24")).toBe("17:30");
+  });
+
+  it("Human-test fix (Round 1) — a past/active enabled relative Reminder retains its stored target time, never --:--", () => {
+    const now = Date.UTC(2026, 5, 15, 17, 5, 0);
+    const reminder = makeReminder({ enabled: true, recurrence: { type: "relative", targetInstant: now - 5 * 60_000 } }); // target already passed
+    expect(formatAlarmDisplayTime(reminder, now, TIME_ZONE, "24")).not.toBe("--:--");
+    expect(formatAlarmDisplayTime(reminder, now, TIME_ZONE, "24")).toBe("18:00"); // 17:00 UTC = 18:00 BST
+  });
+});
+
+describe("resolveOccurrenceDayLabel — Human-test fix (Round 1, ReminderRow day-label fallback)", () => {
+  it("returns the same day word as before for a future once Reminder (unchanged path)", () => {
+    const now = Date.UTC(2026, 5, 15, 8, 0, 0);
+    const reminder = makeReminder({ enabled: true, recurrence: { type: "once", date: { year: 2026, month: 6, day: 15 }, hour: 17, minute: 0 } });
+    expect(resolveOccurrenceDayLabel(reminder, now, TIME_ZONE)).toBe("Today");
+  });
+
+  it("a past/active once Reminder still reads 'Today' — the day word is not dropped merely because the occurrence has arrived", () => {
+    const now = Date.UTC(2026, 5, 15, 16, 10, 0); // after 17:00 BST
+    const reminder = makeReminder({ enabled: true, recurrence: { type: "once", date: { year: 2026, month: 6, day: 15 }, hour: 17, minute: 0 } });
+    expect(resolveOccurrenceDayLabel(reminder, now, TIME_ZONE)).toBe("Today");
+  });
+
+  it("a once Reminder scheduled for yesterday (never opened since) truthfully reads a past date, not 'Today'", () => {
+    const now = Date.UTC(2026, 5, 16, 8, 0, 0); // June 16 morning
+    const reminder = makeReminder({ enabled: true, recurrence: { type: "once", date: { year: 2026, month: 6, day: 15 }, hour: 17, minute: 0 } });
+    expect(resolveOccurrenceDayLabel(reminder, now, TIME_ZONE)).not.toBe("Today");
+  });
+
+  it("a future relative Reminder reads 'Today' when the target is later the same day", () => {
+    const now = Date.UTC(2026, 5, 15, 16, 0, 0);
+    const reminder = makeReminder({ enabled: true, recurrence: { type: "relative", targetInstant: now + 30 * 60_000 } });
+    expect(resolveOccurrenceDayLabel(reminder, now, TIME_ZONE)).toBe("Today");
+  });
+
+  it("a past/active relative Reminder still reads 'Today' — the target instant is reused directly, no new resolution", () => {
+    const now = Date.UTC(2026, 5, 15, 17, 5, 0);
+    const reminder = makeReminder({ enabled: true, recurrence: { type: "relative", targetInstant: now - 5 * 60_000 } });
+    expect(resolveOccurrenceDayLabel(reminder, now, TIME_ZONE)).toBe("Today");
+  });
+
+  it("returns null for a disabled Reminder — existing behavior preserved", () => {
+    const now = Date.UTC(2026, 5, 15, 16, 10, 0);
+    const reminder = makeReminder({ enabled: false, recurrence: { type: "once", date: { year: 2026, month: 6, day: 15 }, hour: 17, minute: 0 } });
+    expect(resolveOccurrenceDayLabel(reminder, now, TIME_ZONE)).toBeNull();
+  });
+
+  it("an enabled daily Reminder-shaped rule always has a real future occurrence, so the new fallback branch is unreachable — existing behavior preserved", () => {
+    const now = Date.UTC(2026, 5, 15, 8, 0, 0);
+    const reminder = makeReminder({ enabled: true, recurrence: { type: "daily", hour: 18, minute: 30 } });
+    expect(resolveOccurrenceDayLabel(reminder, now, TIME_ZONE)).toBe("Today"); // has a real future occurrence today
   });
 });
 
