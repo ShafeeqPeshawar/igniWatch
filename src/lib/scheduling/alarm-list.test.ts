@@ -4,11 +4,14 @@ import {
   acknowledgeOccurrencesInList,
   addAlarmToList,
   findEarliestUpcomingAlarm,
+  isReminderCompleted,
   removeAlarmFromList,
   setAlarmEnabledInList,
   sortByNextOccurrenceAscending,
+  sortRemindersByUrgency,
   updateAlarmInList,
 } from "./alarm-list";
+import { occurrenceKey } from "./occurrence";
 import type { ScheduledItemDefinition } from "./scheduled-item";
 
 const TIME_ZONE = "Europe/London";
@@ -288,5 +291,98 @@ describe("sortByNextOccurrenceAscending (Phase 7E.3)", () => {
 
   it("returns an empty array for an empty list", () => {
     expect(sortByNextOccurrenceAscending([], now, TIME_ZONE)).toEqual([]);
+  });
+});
+
+describe("sortRemindersByUrgency (Phase 7E.4)", () => {
+  const now = Date.UTC(2026, 5, 15, 13, 30, 0);
+  const GRACE_MS = 5 * 60_000;
+
+  it("orders active (due-status) before active (still-active-past-grace) before overdue before future before disabled", () => {
+    const dueInstant = now - 60_000; // 1 min ago — within grace, resolver says "due"
+    const pastGraceButActiveInstant = now - 10 * 60_000; // 10 min ago — past grace, resolver says "missed", but its key is in the active set
+    const overdueInstant = now - 15 * 60_000; // past grace, missed, NOT in the active set
+
+    const activeDue = makeDefinition({ id: "active-due", kind: "reminder", recurrence: { type: "relative", targetInstant: dueInstant } });
+    const activeKey = makeDefinition({ id: "active-key", kind: "reminder", recurrence: { type: "relative", targetInstant: pastGraceButActiveInstant } });
+    const overdue = makeDefinition({ id: "overdue-1", kind: "reminder", recurrence: { type: "relative", targetInstant: overdueInstant } });
+    const futureLater = makeDefinition({ id: "future-later", kind: "reminder", recurrence: { type: "relative", targetInstant: now + 2 * 3_600_000 } });
+    const futureEarlier = makeDefinition({ id: "future-earlier", kind: "reminder", recurrence: { type: "relative", targetInstant: now + 3_600_000 } });
+    const disabled = makeDefinition({ id: "disabled-1", kind: "reminder", enabled: false });
+
+    const activeOccurrenceKeys = new Set([occurrenceKey("active-key", pastGraceButActiveInstant)]);
+    const list = [disabled, futureLater, overdue, activeDue, futureEarlier, activeKey];
+
+    const sorted = sortRemindersByUrgency(list, now, TIME_ZONE, activeOccurrenceKeys);
+    expect(sorted.map((item) => item.id)).toEqual(["active-key", "active-due", "overdue-1", "future-earlier", "future-later", "disabled-1"]);
+  });
+
+  it("a due (within-grace) occurrence is active regardless of the active-occurrence-key set contents", () => {
+    const dueInstant = now - 1_000;
+    const list = [makeDefinition({ id: "r", kind: "reminder", recurrence: { type: "relative", targetInstant: dueInstant } })];
+    const sorted = sortRemindersByUrgency(list, now, TIME_ZONE, new Set());
+    expect(sorted.map((item) => item.id)).toEqual(["r"]);
+    // Confirmed active-bucket placement relative to a genuinely overdue item:
+    const overdueInstant = now - (GRACE_MS + 60_000);
+    const combined = [
+      makeDefinition({ id: "overdue", kind: "reminder", recurrence: { type: "relative", targetInstant: overdueInstant } }),
+      makeDefinition({ id: "due", kind: "reminder", recurrence: { type: "relative", targetInstant: dueInstant } }),
+    ];
+    expect(sortRemindersByUrgency(combined, now, TIME_ZONE, new Set()).map((item) => item.id)).toEqual(["due", "overdue"]);
+  });
+
+  it("never applied to Alarm — this is a Reminder-only sort helper (no kind filtering inside the function itself, but AlarmList never calls it)", () => {
+    // Sanity: the function itself is kind-agnostic (operates on whatever ScheduledItemDefinition list it's given) —
+    // regression protection here is architectural (AlarmList's own file has zero diff), not testable via this function alone.
+    const list = [makeDefinition({ id: "a", kind: "alarm", recurrence: { type: "daily", hour: 9, minute: 0 } })];
+    expect(sortRemindersByUrgency(list, now, TIME_ZONE, new Set()).map((item) => item.id)).toEqual(["a"]);
+  });
+});
+
+describe("isReminderCompleted (Phase 7E.4 §O)", () => {
+  const now = Date.UTC(2026, 5, 15, 13, 30, 0);
+
+  it("returns false for a daily/weekly-shaped definition — never considered completed", () => {
+    const definition = makeDefinition({ recurrence: { type: "daily", hour: 9, minute: 0 }, lastHandledOccurrenceKey: "existing-1:123" });
+    expect(isReminderCompleted(definition, now, TIME_ZONE)).toBe(false);
+  });
+
+  it("returns false when nothing has ever been acknowledged", () => {
+    const targetInstant = now - 60_000;
+    const definition = makeDefinition({ recurrence: { type: "relative", targetInstant }, lastHandledOccurrenceKey: null });
+    expect(isReminderCompleted(definition, now, TIME_ZONE)).toBe(false);
+  });
+
+  it("returns true once the single relative occurrence has been acknowledged and nothing future remains", () => {
+    const targetInstant = now - 60_000;
+    const key = occurrenceKey("existing-1", targetInstant);
+    const definition = makeDefinition({ recurrence: { type: "relative", targetInstant }, lastHandledOccurrenceKey: key });
+    expect(isReminderCompleted(definition, now, TIME_ZONE)).toBe(true);
+  });
+
+  it("returns true once a once-mode occurrence has been acknowledged", () => {
+    const date = { year: 2026, month: 6, day: 15 };
+    // 09:00 BST June 15 2026 = 08:00 UTC
+    const key = occurrenceKey("existing-1", Date.UTC(2026, 5, 15, 8, 0, 0));
+    const definition = makeDefinition({
+      recurrence: { type: "once", date, hour: 9, minute: 0 },
+      lastHandledOccurrenceKey: key,
+      createdAt: Date.UTC(2026, 5, 1, 0, 0, 0), // well before the once occurrence, so it clears the scheduleFloor
+    });
+    expect(isReminderCompleted(definition, now, TIME_ZONE)).toBe(true);
+  });
+
+  it("returns false when lastHandledOccurrenceKey doesn't match the resolved most-recent occurrence (defensive, stale/mismatched key)", () => {
+    const targetInstant = now - 60_000;
+    const definition = makeDefinition({ recurrence: { type: "relative", targetInstant }, lastHandledOccurrenceKey: "some-other-key:999" });
+    expect(isReminderCompleted(definition, now, TIME_ZONE)).toBe(false);
+  });
+
+  it("never affects Alarm (kind-agnostic function, but only ever called by ReminderList)", () => {
+    const targetInstant = now - 60_000;
+    const key = occurrenceKey("existing-1", targetInstant);
+    const definition = makeDefinition({ kind: "alarm", recurrence: { type: "relative", targetInstant }, lastHandledOccurrenceKey: key });
+    // The function itself doesn't discriminate by kind — this documents that fact rather than asserting a false kind-gate.
+    expect(isReminderCompleted(definition, now, TIME_ZONE)).toBe(true);
   });
 });

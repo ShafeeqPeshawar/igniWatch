@@ -355,6 +355,51 @@ describe("resolveMissedOccurrenceForDisplay — composition with the real resolv
   });
 });
 
+// Phase 7E.4 — the identical "active beats Overdue" invariant, proven
+// end-to-end for a Reminder (kind: "reminder"), reusing the exact same
+// resolveItemOccurrence + resolveMissedOccurrenceForDisplay pipeline
+// Alarm's own composition tests above already exercise — neither function
+// was modified for this phase, and neither reads `.kind` at all, so this
+// is a genuine regression proof for ReminderRow's own Overdue badge, not
+// a restatement of the Alarm tests above.
+describe("resolveMissedOccurrenceForDisplay — composition with the real resolver, Reminder (Phase 7E.4)", () => {
+  const RESOLVER_TIME_ZONE = "UTC";
+  const instant = Date.UTC(2026, 5, 15, 22, 11, 0);
+  const pastGrace = instant + 10 * 60_000; // 10 minutes later — beyond the 5-minute grace window
+
+  function dailyReminder(overrides: Partial<ScheduledItemDefinition> = {}): ScheduledItemDefinition {
+    return makeReminder({
+      recurrence: { type: "daily", hour: 22, minute: 11 },
+      createdAt: Date.UTC(2026, 5, 1, 0, 0, 0),
+      ...overrides,
+    });
+  }
+
+  it("Reminder past grace + inactive: Overdue is displayed (never 'Missed' wording, per resolvePastDueLabel)", () => {
+    const reminder = dailyReminder();
+    const resolution = resolveItemOccurrence(reminder, pastGrace, RESOLVER_TIME_ZONE);
+    expect(resolution.status).toBe("missed");
+    expect(resolveMissedOccurrenceForDisplay(resolution, new Set())).toEqual(resolution);
+    expect(resolvePastDueLabel(reminder.kind)).toBe("Overdue");
+  });
+
+  it("Reminder past grace + still active in the runtime: NOT Overdue — suppressed exactly like Alarm's Missed suppression", () => {
+    const reminder = dailyReminder();
+    const resolution = resolveItemOccurrence(reminder, pastGrace, RESOLVER_TIME_ZONE);
+    expect(resolution.status).toBe("missed");
+    const key = resolution.status === "missed" ? resolution.occurrenceKey : "";
+    expect(resolveMissedOccurrenceForDisplay(resolution, new Set([key]))).toBeNull();
+  });
+
+  it("a Done Reminder (acknowledged) beyond grace never resurfaces as Overdue", () => {
+    const key = occurrenceKey("r1", instant);
+    const reminder = dailyReminder({ lastHandledOccurrenceKey: key });
+    const resolution = resolveItemOccurrence(reminder, pastGrace, RESOLVER_TIME_ZONE);
+    expect(resolution).toEqual({ status: "none" });
+    expect(resolveMissedOccurrenceForDisplay(resolution, new Set())).toBeNull();
+  });
+});
+
 describe("resolveOccurrenceActionLabel (Phase 7E.2 — frozen per Phase 7E.1)", () => {
   it("reads 'Dismiss' for an Alarm", () => {
     expect(resolveOccurrenceActionLabel("alarm")).toBe("Dismiss");

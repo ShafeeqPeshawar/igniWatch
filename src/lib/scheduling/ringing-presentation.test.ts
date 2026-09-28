@@ -4,6 +4,10 @@ import {
   formatRingingHeading,
   formatRingingOccurrenceTime,
   resolveActiveOccurrenceHeading,
+  resolveActiveSurfaceAnnouncement,
+  resolveActiveSurfaceHeading,
+  resolveBulkActionLabel,
+  resolveRingingDocumentTitle,
   ringingDismissButtonId,
   splitRingingTime,
 } from "./ringing-presentation";
@@ -54,6 +58,102 @@ describe("resolveActiveOccurrenceHeading (Phase 7E.2 — frozen per Phase 7E.1, 
 
   it("does not affect formatRingingHeading's own multi-count behavior", () => {
     expect(formatRingingHeading(2)).toBe("2 alarms ringing");
+  });
+});
+
+describe("resolveActiveSurfaceHeading (Phase 7E.4)", () => {
+  it("a single Alarm reads 'Alarm ringing' — identical to resolveActiveOccurrenceHeading", () => {
+    expect(resolveActiveSurfaceHeading([makeOccurrence({ kind: "alarm" })])).toBe("Alarm ringing");
+  });
+
+  it("a single Reminder reads 'Reminder due'", () => {
+    expect(resolveActiveSurfaceHeading([makeOccurrence({ kind: "reminder" })])).toBe("Reminder due");
+  });
+
+  it("multiple Alarms read 'N alarms ringing' — byte-identical to formatRingingHeading's own multi-count text", () => {
+    const occurrences = [makeOccurrence({ occurrenceKey: "a:1", kind: "alarm" }), makeOccurrence({ occurrenceKey: "a:2", kind: "alarm" })];
+    expect(resolveActiveSurfaceHeading(occurrences)).toBe("2 alarms ringing");
+    expect(resolveActiveSurfaceHeading(occurrences)).toBe(formatRingingHeading(2));
+  });
+
+  it("multiple Reminders read 'N reminders due'", () => {
+    const occurrences = [makeOccurrence({ occurrenceKey: "r:1", kind: "reminder" }), makeOccurrence({ occurrenceKey: "r:2", kind: "reminder" })];
+    expect(resolveActiveSurfaceHeading(occurrences)).toBe("2 reminders due");
+  });
+
+  it("a mixed set reads a kind-neutral count, never 'ringing' or 'due'", () => {
+    const occurrences = [makeOccurrence({ occurrenceKey: "a:1", kind: "alarm" }), makeOccurrence({ occurrenceKey: "r:1", kind: "reminder" })];
+    const heading = resolveActiveSurfaceHeading(occurrences);
+    expect(heading).toBe("2 items active");
+    expect(heading).not.toContain("ringing");
+    expect(heading).not.toContain("due");
+  });
+
+  it("returns an empty string for zero occurrences", () => {
+    expect(resolveActiveSurfaceHeading([])).toBe("");
+  });
+});
+
+describe("resolveActiveSurfaceAnnouncement (Phase 7E.4)", () => {
+  it("a single labeled Alarm announces 'Alarm ringing, <time>, <label>.'", () => {
+    const occurrence = makeOccurrence({ kind: "alarm", label: "Morning Test" });
+    expect(resolveActiveSurfaceAnnouncement([occurrence], TIME_ZONE, "24")).toBe("Alarm ringing, 09:00, Morning Test.");
+  });
+
+  it("a single Reminder announces 'Reminder due, <time>, <message>.' — never 'Alarm'", () => {
+    const occurrence = makeOccurrence({ kind: "reminder", label: "Call John" });
+    const announcement = resolveActiveSurfaceAnnouncement([occurrence], TIME_ZONE, "24");
+    expect(announcement).toBe("Reminder due, 09:00, Call John.");
+    expect(announcement).not.toContain("Alarm");
+  });
+
+  it("multiple occurrences collapse to the same text as resolveActiveSurfaceHeading", () => {
+    const occurrences = [makeOccurrence({ occurrenceKey: "a:1", kind: "alarm" }), makeOccurrence({ occurrenceKey: "r:1", kind: "reminder" })];
+    expect(resolveActiveSurfaceAnnouncement(occurrences, TIME_ZONE, "24")).toBe("2 items active.");
+  });
+
+  it("returns an empty string for zero occurrences", () => {
+    expect(resolveActiveSurfaceAnnouncement([], TIME_ZONE, "24")).toBe("");
+  });
+});
+
+describe("resolveRingingDocumentTitle (Phase 7E.4)", () => {
+  it("an all-Alarm set (single) keeps the exact frozen title", () => {
+    expect(resolveRingingDocumentTitle([makeOccurrence({ kind: "alarm" })])).toBe("Alarm ringing · igniWatch");
+  });
+
+  it("an all-Alarm set (multiple) is count-independent — identical title to a single Alarm", () => {
+    const occurrences = [makeOccurrence({ occurrenceKey: "a:1", kind: "alarm" }), makeOccurrence({ occurrenceKey: "a:2", kind: "alarm" })];
+    expect(resolveRingingDocumentTitle(occurrences)).toBe("Alarm ringing · igniWatch");
+  });
+
+  it("an all-Reminder set reads its own fixed title", () => {
+    expect(resolveRingingDocumentTitle([makeOccurrence({ kind: "reminder" })])).toBe("Reminder due · igniWatch");
+  });
+
+  it("a mixed set reads a deterministic, truthful fallback title", () => {
+    const occurrences = [makeOccurrence({ occurrenceKey: "a:1", kind: "alarm" }), makeOccurrence({ occurrenceKey: "r:1", kind: "reminder" })];
+    expect(resolveRingingDocumentTitle(occurrences)).toBe("Alarm & Reminder active · igniWatch");
+  });
+});
+
+describe("resolveBulkActionLabel (Phase 7E.4)", () => {
+  it("an all-Alarm set keeps the exact frozen literal 'Dismiss All'", () => {
+    const occurrences = [makeOccurrence({ occurrenceKey: "a:1", kind: "alarm" }), makeOccurrence({ occurrenceKey: "a:2", kind: "alarm" })];
+    expect(resolveBulkActionLabel(occurrences)).toBe("Dismiss All");
+  });
+
+  it("an all-Reminder set reads 'Done all'", () => {
+    const occurrences = [makeOccurrence({ occurrenceKey: "r:1", kind: "reminder" }), makeOccurrence({ occurrenceKey: "r:2", kind: "reminder" })];
+    expect(resolveBulkActionLabel(occurrences)).toBe("Done all");
+  });
+
+  it("a mixed set reads a kind-neutral 'Clear all', never falsely implying all-Alarm or all-Reminder", () => {
+    const occurrences = [makeOccurrence({ occurrenceKey: "a:1", kind: "alarm" }), makeOccurrence({ occurrenceKey: "r:1", kind: "reminder" })];
+    const label = resolveBulkActionLabel(occurrences);
+    expect(label).toBe("Clear all");
+    expect(label).not.toBe("Dismiss All");
+    expect(label).not.toBe("Done all");
   });
 });
 

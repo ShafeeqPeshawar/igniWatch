@@ -12,11 +12,13 @@
 
 import {
   createScheduledItem,
+  getMostRecentOccurrenceAtOrBefore,
   getNextOccurrence,
   updateScheduledItem,
   type CreateScheduledItemInput,
   type UpdateScheduledItemInput,
 } from "./occurrence";
+import { resolveItemOccurrence } from "./due-resolution";
 import { acknowledgeOccurrence, setEnabled, type ScheduledItemDefinition } from "./scheduled-item";
 
 /** Mirrors `createScheduledItem`'s own failure reasons exactly — kept as a literal union here rather than derived via a conditional type, for readability. */
@@ -167,4 +169,109 @@ export function sortByNextOccurrenceAscending(
   });
 
   return withInstant.map((entry) => entry.definition);
+}
+
+type ReminderUrgencyBucket = "active" | "overdue" | "future" | "disabled";
+
+const REMINDER_URGENCY_BUCKET_ORDER: Record<ReminderUrgencyBucket, number> = {
+  active: 0,
+  overdue: 1,
+  future: 2,
+  disabled: 3,
+};
+
+/**
+ * Phase 7E.4 — the bucket a Reminder belongs to for urgency-ordered
+ * sorting, built entirely from the existing `resolveItemOccurrence`
+ * (`due-resolution.ts`, already kind-agnostic and reused unmodified —
+ * no second scheduler/overdue classifier). "Active" means the occurrence
+ * key is currently active in the authoritative runtime (via the caller-
+ * supplied, read-only `activeOccurrenceKeys` — the same Phase 7D.1
+ * projection `AlarmRow`/`ReminderRow` already consume), OR the resolver
+ * itself already says `"due"` (within grace, same-tick as the runtime's
+ * own reconciliation) — this mirrors the exact "active beats overdue"
+ * invariant `resolveMissedOccurrenceForDisplay` already implements for
+ * row-level Missed/Overdue suppression, just also feeding sort order.
+ * "Overdue" is the resolver's own `"missed"` status once it's confirmed
+ * not still active. Disabled items always sort last, exactly like
+ * `sortByNextOccurrenceAscending`'s own precedent.
+ */
+function resolveReminderUrgencyBucket(
+  definition: ScheduledItemDefinition,
+  now: number,
+  timeZone: string,
+  activeOccurrenceKeys: ReadonlySet<string>,
+): { bucket: ReminderUrgencyBucket; instant: number | null } {
+  if (!definition.enabled) return { bucket: "disabled", instant: null };
+
+  const resolution = resolveItemOccurrence(definition, now, timeZone);
+  const isActive = resolution.status !== "none" && (resolution.status === "due" || activeOccurrenceKeys.has(resolution.occurrenceKey));
+  if (isActive) return { bucket: "active", instant: resolution.occurrenceInstant };
+  if (resolution.status === "missed") return { bucket: "overdue", instant: resolution.occurrenceInstant };
+
+  const next = getNextOccurrence(definition, now - 1, timeZone);
+  return { bucket: "future", instant: next.status === "occurrence" ? next.instant : null };
+}
+
+/**
+ * Phase 7E.4 — the Reminder list's actual sort: active due Reminders
+ * first, then inactive Overdue ones, then enabled future Reminders by
+ * next-occurrence ascending, then disabled Reminders last. A new,
+ * additive, Reminder-specific function (`sortByNextOccurrenceAscending`
+ * above stays exactly as it was, unmodified, still exported/tested) —
+ * this operates purely on the existing shared `resolveItemOccurrence`/
+ * `getNextOccurrence` and the caller-supplied active-occurrence-key
+ * projection, never a new timer, store, or scheduler. Never applied to
+ * `AlarmList`, which remains unsorted/insertion-order, untouched.
+ */
+export function sortRemindersByUrgency(
+  list: readonly ScheduledItemDefinition[],
+  now: number,
+  timeZone: string,
+  activeOccurrenceKeys: ReadonlySet<string>,
+): ScheduledItemDefinition[] {
+  const withBucket = list.map((definition, index) => ({
+    definition,
+    index,
+    ...resolveReminderUrgencyBucket(definition, now, timeZone, activeOccurrenceKeys),
+  }));
+
+  withBucket.sort((a, b) => {
+    if (a.bucket !== b.bucket) return REMINDER_URGENCY_BUCKET_ORDER[a.bucket] - REMINDER_URGENCY_BUCKET_ORDER[b.bucket];
+    if (a.instant === null && b.instant === null) return a.index - b.index;
+    if (a.instant === null) return 1;
+    if (b.instant === null) return -1;
+    if (a.instant !== b.instant) return a.instant - b.instant;
+    return a.index - b.index;
+  });
+
+  return withBucket.map((entry) => entry.definition);
+}
+
+/**
+ * Phase 7E.4 §O — a completed one-off Reminder (its single `once`/
+ * `relative` occurrence has already been acknowledged via Done) should no
+ * longer appear as an actionable Reminder; there is no Reminder history
+ * in MVP to move it to. This is a presentation-only filter, never a
+ * persistence mutation — the definition itself is untouched, and this
+ * function reads only already-existing fields/functions
+ * (`lastHandledOccurrenceKey`, `getMostRecentOccurrenceAtOrBefore`,
+ * `getNextOccurrence`), the same ones `resolveItemOccurrence` itself is
+ * built on. Deliberately scoped to `once`/`relative` only — the only two
+ * recurrence shapes the Reminder creation/edit UI ever produces; a
+ * `daily`/`weekly` Reminder (unreachable via this UI, but generically
+ * legal in the shared domain) is never considered "completed," since it
+ * always has a next occurrence to look forward to. This is explicitly
+ * NOT applied to Alarm — a completed one-time Alarm keeps its existing,
+ * already-established, unmodified behavior of remaining visible.
+ */
+export function isReminderCompleted(definition: ScheduledItemDefinition, now: number, timeZone: string): boolean {
+  if (definition.recurrence.type !== "once" && definition.recurrence.type !== "relative") return false;
+  if (definition.lastHandledOccurrenceKey === null) return false;
+
+  const next = getNextOccurrence(definition, now - 1, timeZone);
+  if (next.status === "occurrence") return false;
+
+  const mostRecent = getMostRecentOccurrenceAtOrBefore(definition, now, timeZone);
+  return mostRecent.status === "occurrence" && mostRecent.key === definition.lastHandledOccurrenceKey;
 }

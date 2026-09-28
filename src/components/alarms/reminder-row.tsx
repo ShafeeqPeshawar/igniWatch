@@ -1,8 +1,16 @@
-import { Pencil, Trash2 } from "lucide-react";
+import { AlertCircle, Pencil, Trash2 } from "lucide-react";
 import type { ScheduledItemDefinition } from "@/lib/scheduling/scheduled-item";
-import { formatAlarmDisplayTime, resolveOccurrenceDayLabel } from "@/lib/scheduling/presentation";
+import {
+  formatAlarmDisplayTime,
+  resolveMissedOccurrenceForDisplay,
+  resolveOccurrenceActionLabel,
+  resolveOccurrenceDayLabel,
+  resolvePastDueLabel,
+} from "@/lib/scheduling/presentation";
+import { resolveItemOccurrence } from "@/lib/scheduling/due-resolution";
 import { reminderModeLabel, reminderModeOf } from "@/lib/scheduling/reminder-form";
-import type { HourFormat } from "@/lib/timezone/timezone-format";
+import { formatZoneTime, type HourFormat } from "@/lib/timezone/timezone-format";
+import { useActiveOccurrenceKeys } from "@/hooks/use-active-occurrence-keys";
 import { AlarmEnableSwitch } from "./alarm-enable-switch";
 
 type ReminderRowProps = {
@@ -13,6 +21,8 @@ type ReminderRowProps = {
   onToggleEnabled: (id: string, enabled: boolean) => void;
   onEdit: (id: string) => void;
   onDelete: (id: string) => void;
+  /** Phase 7E.4 — acknowledges an Overdue occurrence via the same shared primitive Alarm's `onClearMissed`/the ringing surface's Done already use (`useAlarms.acknowledgeOccurrence`), never a new Reminder-specific acknowledgement path. */
+  onDone: (id: string, occurrenceKey: string) => void;
 };
 
 /**
@@ -32,14 +42,52 @@ type ReminderRowProps = {
  * accessible-switch pattern and the identical Edit/Delete icon-button
  * shape `AlarmRow` already established, so the two rows read as siblings
  * within one coherent scheduling tool rather than two unrelated designs.
+ *
+ * **Phase 7E.4 — Overdue presentation, reusing `AlarmRow`'s own
+ * Missed-badge pattern exactly, word-for-word the same combiner
+ * (`resolveMissedOccurrenceForDisplay`), the same active-occurrence-key
+ * projection (`useActiveOccurrenceKeys`), and the same underlying
+ * acknowledgement primitive — only the displayed word changes
+ * (`resolvePastDueLabel("reminder")` → "Overdue," never "Missed") and the
+ * action button reads "Done" (`resolveOccurrenceActionLabel("reminder")`)
+ * instead of "Clear." Per the frozen "active beats Overdue" invariant,
+ * `resolveMissedOccurrenceForDisplay` already suppresses this badge for
+ * as long as the occurrence's key remains active in the runtime — no new
+ * suppression logic needed here, reused exactly as `AlarmRow` uses it.
+ * No extra "currently active" row label is added beyond that suppression
+ * (deliberately — the global ringing surface already shows "Reminder
+ * due" prominently; duplicating that inside this row would be noise).
  */
-export function ReminderRow({ reminder, now, hourFormat, localTimeZone, onToggleEnabled, onEdit, onDelete }: ReminderRowProps) {
+export function ReminderRow({ reminder, now, hourFormat, localTimeZone, onToggleEnabled, onEdit, onDelete, onDone }: ReminderRowProps) {
   const scheduledTime = formatAlarmDisplayTime(reminder, now, localTimeZone, hourFormat);
   const dayLabel = resolveOccurrenceDayLabel(reminder, now, localTimeZone);
   const scheduledLabel = dayLabel ? `${dayLabel} · ${scheduledTime}` : scheduledTime;
   const modeLabel = reminderModeLabel(reminderModeOf(reminder.recurrence));
 
+  const activeOccurrenceKeys = useActiveOccurrenceKeys();
+  const scheduleResolution = resolveItemOccurrence(reminder, now, localTimeZone);
+  const overdueResolution = resolveMissedOccurrenceForDisplay(scheduleResolution, activeOccurrenceKeys);
+  const overdueLabel = resolvePastDueLabel("reminder");
+  const doneLabel = resolveOccurrenceActionLabel("reminder");
+
   const switchLabel = `${reminder.label}, ${scheduledLabel}`;
+
+  const overdueIndicator = overdueResolution && (
+    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+      <span className="inline-flex items-center gap-1 text-xs font-medium text-foreground-muted">
+        <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        {overdueLabel} · {formatZoneTime(overdueResolution.occurrenceInstant, localTimeZone, hourFormat)}
+      </span>
+      <button
+        type="button"
+        onClick={() => onDone(reminder.id, overdueResolution.occurrenceKey)}
+        aria-label={`${doneLabel}: ${switchLabel}`}
+        className="text-xs font-medium text-accent transition-colors duration-150 hover:text-accent-solid-hover"
+      >
+        {doneLabel}
+      </button>
+    </div>
+  );
 
   return (
     <li className="py-5">
@@ -57,6 +105,7 @@ export function ReminderRow({ reminder, now, hourFormat, localTimeZone, onToggle
             <p className="mt-0.5 truncate text-xs text-foreground-muted">
               {modeLabel} · {scheduledLabel}
             </p>
+            {overdueIndicator}
           </div>
         </div>
 

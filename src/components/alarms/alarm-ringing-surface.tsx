@@ -2,17 +2,23 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { AlarmClock } from "lucide-react";
+import { AlarmClock, Bell, BellRing } from "lucide-react";
 import type { useAlarmRuntime } from "@/hooks/use-alarm-runtime";
 import {
-  formatRingingAnnouncement,
-  formatRingingHeading,
   formatRingingOccurrenceTime,
+  resolveActiveSurfaceAnnouncement,
+  resolveActiveSurfaceHeading,
+  resolveBulkActionLabel,
+  resolveRingingDocumentTitle,
   ringingDismissButtonId,
+  RINGING_DOCUMENT_TITLE_ALARM,
+  RINGING_DOCUMENT_TITLE_MIXED,
+  RINGING_DOCUMENT_TITLE_REMINDER,
   splitRingingTime,
 } from "@/lib/scheduling/ringing-presentation";
+import { resolveOccurrenceActionLabel } from "@/lib/scheduling/presentation";
 
-const RINGING_TITLE = "Alarm ringing · igniWatch";
+const RINGING_TITLES = new Set([RINGING_DOCUMENT_TITLE_ALARM, RINGING_DOCUMENT_TITLE_REMINDER, RINGING_DOCUMENT_TITLE_MIXED]);
 
 type AlarmRuntime = ReturnType<typeof useAlarmRuntime>;
 
@@ -65,6 +71,22 @@ type AlarmRingingSurfaceProps = {
  * "previous title" is refreshed to the newly-navigated route's own title
  * in that case too, so dismissing after navigating away restores the
  * *current* route's title, not a stale one from wherever ringing began.
+ *
+ * **Phase 7E.4 — kind-aware, still one surface, never a second overlay.**
+ * Every hardcoded "Alarm ringing"/"Dismiss"/"Dismiss All" literal below is
+ * now resolved from `ringing-presentation.ts`'s kind-aware helpers
+ * (`resolveActiveSurfaceHeading`/`resolveActiveSurfaceAnnouncement`/
+ * `resolveRingingDocumentTitle`/`resolveBulkActionLabel`) and
+ * `presentation.ts`'s frozen `resolveOccurrenceActionLabel`, reading
+ * `ActiveOccurrence.kind` — already snapshotted since Phase 7C2.2, never
+ * newly added here. An all-Alarm active set's wording, colors, icon, and
+ * layout are byte-for-byte identical to before this phase; a Reminder
+ * gets a calmer icon/color treatment (never the warm "urgency" accent
+ * Alarm uses) and its own message-first hero layout (the message is the
+ * semantic hero, the time secondary — the exact inversion `ReminderRow`
+ * already established for the management list). `dismissOccurrence`/
+ * `dismissAll` themselves are completely unchanged — both kinds' actions
+ * route through the identical, unmodified acknowledgement path.
  */
 export function AlarmRingingSurface({ runtime }: AlarmRingingSurfaceProps) {
   const { activeDue, dismissOccurrence, dismissAll, hourFormat, localTimeZone } = runtime;
@@ -90,9 +112,9 @@ export function AlarmRingingSurface({ runtime }: AlarmRingingSurfaceProps) {
     if (previousKeys.length === 0 && currentKeys.length > 0) {
       previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       headingRef.current?.focus();
-      setAnnouncement(formatRingingAnnouncement(activeDue, localTimeZone, hourFormat));
+      setAnnouncement(resolveActiveSurfaceAnnouncement(activeDue, localTimeZone, hourFormat));
     } else if (currentKeys.length > previousKeys.length) {
-      setAnnouncement(formatRingingAnnouncement(activeDue, localTimeZone, hourFormat));
+      setAnnouncement(resolveActiveSurfaceAnnouncement(activeDue, localTimeZone, hourFormat));
     } else if (previousKeys.length > 0 && currentKeys.length === 0) {
       const target = previousFocusRef.current;
       if (target?.isConnected) target.focus();
@@ -106,18 +128,27 @@ export function AlarmRingingSurface({ runtime }: AlarmRingingSurfaceProps) {
   }, [activeDue, localTimeZone, hourFormat]);
 
   // document.title ownership — see the component doc comment for the
-  // route-navigation reasoning.
+  // route-navigation reasoning. Phase 7E.4: the title is now kind-aware
+  // (resolveRingingDocumentTitle), so it can legitimately take on more
+  // than one value while active (e.g. Alarm-only -> mixed as composition
+  // changes) — `RINGING_TITLES` generalizes the original single-constant
+  // comparison to "is document.title currently one of OUR OWN titles,"
+  // preserving the exact original refresh-on-navigation behavior: a
+  // route change lets Next.js's own metadata overwrite document.title
+  // before this effect re-runs, so it's never mistaken for our own title
+  // and is correctly re-captured as the new route's "previous" title.
+  const ringingTitle = activeDue.length > 0 ? resolveRingingDocumentTitle(activeDue) : null;
   useEffect(() => {
-    if (activeDue.length > 0) {
-      if (document.title !== RINGING_TITLE) {
+    if (ringingTitle !== null) {
+      if (!RINGING_TITLES.has(document.title)) {
         previousTitleRef.current = document.title;
       }
-      document.title = RINGING_TITLE;
+      document.title = ringingTitle;
     } else if (previousTitleRef.current !== null) {
       document.title = previousTitleRef.current;
       previousTitleRef.current = null;
     }
-  }, [activeDue.length, pathname]);
+  }, [ringingTitle, pathname]);
 
   // Defensive cleanup — this component is root-mounted and never normally
   // unmounts, but if it ever does while still overriding the title, don't
@@ -137,6 +168,20 @@ export function AlarmRingingSurface({ runtime }: AlarmRingingSurfaceProps) {
     dismissOccurrence(occurrenceKey);
   }
 
+  // Phase 7E.4 — icon/color are the one piece of kind-aware presentation
+  // that isn't plain text (`ringing-presentation.ts` only ever resolves
+  // strings), so they're decided here rather than in that module. An
+  // all-Alarm active set keeps its exact existing AlarmClock icon and
+  // warm accent color, unchanged. An all-Reminder set gets a calmer,
+  // muted treatment with a distinct icon — deliberately never the same
+  // warm "urgency" accent Alarm uses. A mixed set gets a third, neutral
+  // icon, also muted, since neither Alarm's nor Reminder's own icon would
+  // truthfully represent the other kind present alongside it.
+  const allAlarms = activeDue.length > 0 && activeDue.every((occurrence) => occurrence.kind === "alarm");
+  const allReminders = activeDue.length > 0 && activeDue.every((occurrence) => occurrence.kind === "reminder");
+  const HeaderIcon = allAlarms ? AlarmClock : allReminders ? BellRing : Bell;
+  const headerColorClass = allAlarms ? "text-accent" : "text-foreground-muted";
+
   return (
     <>
       {/* Kept mounted at all times (even with empty text) — some screen
@@ -149,35 +194,56 @@ export function AlarmRingingSurface({ runtime }: AlarmRingingSurfaceProps) {
       {activeDue.length > 0 && (
         <div
           role="region"
-          aria-label={formatRingingHeading(activeDue.length)}
+          aria-label={resolveActiveSurfaceHeading(activeDue)}
           className="fixed left-1/2 top-20 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-2xl border border-border bg-surface p-5 shadow-md"
         >
-          <div className="flex items-center justify-center gap-1.5 text-xs font-medium uppercase tracking-wide text-accent">
-            <AlarmClock className="h-3.5 w-3.5" aria-hidden="true" />
+          <div className={`flex items-center justify-center gap-1.5 text-xs font-medium uppercase tracking-wide ${headerColorClass}`}>
+            <HeaderIcon className="h-3.5 w-3.5" aria-hidden="true" />
             <h2 ref={headingRef} tabIndex={-1} className="outline-none">
-              {formatRingingHeading(activeDue.length)}
+              {resolveActiveSurfaceHeading(activeDue)}
             </h2>
           </div>
 
           {activeDue.length === 1 ? (
             (() => {
-              const { time, period } = splitRingingTime(formatRingingOccurrenceTime(activeDue[0], localTimeZone, hourFormat));
+              const occurrence = activeDue[0];
+              const isReminder = occurrence.kind === "reminder";
+              const actionLabel = resolveOccurrenceActionLabel(occurrence.kind);
+              const { time, period } = splitRingingTime(formatRingingOccurrenceTime(occurrence, localTimeZone, hourFormat));
               return (
                 <div className="mt-2 flex flex-col items-center text-center">
-                  <p className="whitespace-nowrap font-display text-5xl tabular-nums tracking-tight text-foreground">
-                    {time}
-                    {period && <span className="ml-1.5 align-top text-lg font-medium tracking-normal text-foreground-muted">{period}</span>}
-                  </p>
-                  {activeDue[0].label && (
-                    <p className="mt-1 line-clamp-2 max-w-full text-sm font-medium text-foreground">{activeDue[0].label}</p>
+                  {/* Reminder: message-first hero (the message is the
+                      semantic hero, per Phase 7E.1/7E.4 — mirrors
+                      ReminderRow's own inverted hierarchy). Alarm: time-
+                      first hero, pixel-identical to before this phase. */}
+                  {isReminder ? (
+                    <>
+                      <p className="line-clamp-3 max-w-full font-display text-2xl font-medium tracking-tight text-foreground">
+                        {occurrence.label}
+                      </p>
+                      <p className="mt-1.5 whitespace-nowrap text-sm tabular-nums text-foreground-muted">
+                        {time}
+                        {period && <span className="ml-1">{period}</span>}
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="whitespace-nowrap font-display text-5xl tabular-nums tracking-tight text-foreground">
+                        {time}
+                        {period && <span className="ml-1.5 align-top text-lg font-medium tracking-normal text-foreground-muted">{period}</span>}
+                      </p>
+                      {occurrence.label && (
+                        <p className="mt-1 line-clamp-2 max-w-full text-sm font-medium text-foreground">{occurrence.label}</p>
+                      )}
+                    </>
                   )}
                   <button
                     type="button"
-                    id={ringingDismissButtonId(activeDue[0].occurrenceKey)}
-                    onClick={() => handleDismiss(activeDue[0].occurrenceKey)}
+                    id={ringingDismissButtonId(occurrence.occurrenceKey)}
+                    onClick={() => handleDismiss(occurrence.occurrenceKey)}
                     className="mt-3.5 inline-flex h-11 items-center justify-center rounded-full bg-accent-solid px-7 text-sm font-medium text-white transition duration-150 hover:bg-accent-solid-hover active:scale-95"
                   >
-                    Dismiss
+                    {actionLabel}
                   </button>
                 </div>
               );
@@ -188,6 +254,7 @@ export function AlarmRingingSurface({ runtime }: AlarmRingingSurfaceProps) {
                 {activeDue.map((occurrence) => {
                   const fullTime = formatRingingOccurrenceTime(occurrence, localTimeZone, hourFormat);
                   const { time, period } = splitRingingTime(fullTime);
+                  const actionLabel = resolveOccurrenceActionLabel(occurrence.kind);
                   return (
                     <li key={occurrence.occurrenceKey} className="flex items-center justify-between gap-3 py-3.5">
                       <div className="min-w-0">
@@ -201,10 +268,10 @@ export function AlarmRingingSurface({ runtime }: AlarmRingingSurfaceProps) {
                         type="button"
                         id={ringingDismissButtonId(occurrence.occurrenceKey)}
                         onClick={() => handleDismiss(occurrence.occurrenceKey)}
-                        aria-label={`Dismiss ${fullTime}${occurrence.label ? `, ${occurrence.label}` : ""}`}
+                        aria-label={`${actionLabel} ${fullTime}${occurrence.label ? `, ${occurrence.label}` : ""}`}
                         className="shrink-0 rounded-full bg-accent-solid px-3.5 py-1.5 text-xs font-medium text-white transition duration-150 hover:bg-accent-solid-hover active:scale-95"
                       >
-                        Dismiss
+                        {actionLabel}
                       </button>
                     </li>
                   );
@@ -215,7 +282,7 @@ export function AlarmRingingSurface({ runtime }: AlarmRingingSurfaceProps) {
                 onClick={dismissAll}
                 className="mt-4 w-full rounded-full border border-border px-4 py-2 text-xs font-medium text-foreground-muted transition-colors duration-150 hover:border-accent/40 hover:text-foreground"
               >
-                Dismiss All
+                {resolveBulkActionLabel(activeDue)}
               </button>
             </div>
           )}
