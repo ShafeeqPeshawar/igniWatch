@@ -135,6 +135,98 @@ describe("resolveNotificationEligibleKeys", () => {
   });
 });
 
+describe("resolveNotificationEligibleKeys — Reminder kind & mixed Alarm+Reminder (Phase 7E.5)", () => {
+  function makeReminder(occurrenceKey: string, overrides: Partial<ActiveOccurrence> = {}): ActiveOccurrence {
+    return makeOccurrence(occurrenceKey, { kind: "reminder", label: "Call John", ...overrides });
+  }
+
+  it("A. a Reminder, active + notify=true + hidden + granted + not attempted -> eligible", () => {
+    const input = baseInput({ activeDue: [makeReminder("r:1")] });
+    expect(resolveNotificationEligibleKeys(input)).toEqual(["r:1"]);
+  });
+
+  it("B. a Reminder with notify=false -> not eligible", () => {
+    const input = baseInput({ activeDue: [makeReminder("r:1", { notify: false })] });
+    expect(resolveNotificationEligibleKeys(input)).toEqual([]);
+  });
+
+  it("C/D/E. a Reminder evaluated while visible is not eligible and does not consume its attempt; the identical Reminder evaluated once hidden is then eligible", () => {
+    const occurrence = makeReminder("r:1");
+    const attemptedKeys = new Set<string>();
+    const visibleResult = resolveNotificationEligibleKeys({ activeDue: [occurrence], documentHidden: false, capability: "granted", attemptedKeys });
+    expect(visibleResult).toEqual([]);
+    expect(attemptedKeys.size).toBe(0);
+    const hiddenResult = resolveNotificationEligibleKeys({ activeDue: [occurrence], documentHidden: true, capability: "granted", attemptedKeys });
+    expect(hiddenResult).toEqual(["r:1"]);
+  });
+
+  it("J. a Sound Off Reminder is still eligible — eligibility never reads soundId, for either kind", () => {
+    const input = baseInput({ activeDue: [makeReminder("r:1", { soundId: "none" })] });
+    expect(resolveNotificationEligibleKeys(input)).toEqual(["r:1"]);
+  });
+
+  it("K. two active Reminders — one already attempted does not block the other", () => {
+    const input = baseInput({
+      activeDue: [makeReminder("r:1"), makeReminder("r:2")],
+      attemptedKeys: new Set(["r:1"]),
+    });
+    expect(resolveNotificationEligibleKeys(input)).toEqual(["r:2"]);
+  });
+
+  it("L. an already-attempted Alarm does not block a simultaneously-active, unattempted Reminder", () => {
+    const input = baseInput({
+      activeDue: [makeOccurrence("a:1"), makeReminder("r:1")],
+      attemptedKeys: new Set(["a:1"]),
+    });
+    expect(resolveNotificationEligibleKeys(input)).toEqual(["r:1"]);
+  });
+
+  it("M. an already-attempted Reminder does not block a simultaneously-active, unattempted Alarm", () => {
+    const input = baseInput({
+      activeDue: [makeReminder("r:1"), makeOccurrence("a:1")],
+      attemptedKeys: new Set(["r:1"]),
+    });
+    expect(resolveNotificationEligibleKeys(input)).toEqual(["a:1"]);
+  });
+
+  it("N. the same Reminder occurrenceKey is never returned twice once attempted, across repeated evaluations in one session", () => {
+    const occurrence = makeReminder("r:1");
+    const attemptedKeys = new Set<string>();
+    const first = resolveNotificationEligibleKeys({ activeDue: [occurrence], documentHidden: true, capability: "granted", attemptedKeys });
+    expect(first).toEqual(["r:1"]);
+    attemptedKeys.add("r:1"); // simulates the bridge marking it attempted immediately after this first pass
+    const second = resolveNotificationEligibleKeys({ activeDue: [occurrence], documentHidden: true, capability: "granted", attemptedKeys });
+    expect(second).toEqual([]);
+  });
+
+  it("O. a later Reminder occurrence with a different occurrenceKey (a new instant) remains independently eligible after the prior one was attempted", () => {
+    const attemptedKeys = new Set(["r:1"]); // an earlier occurrence of the same Reminder definition, already attempted
+    const input = baseInput({ activeDue: [makeReminder("r:2")], attemptedKeys });
+    expect(resolveNotificationEligibleKeys(input)).toEqual(["r:2"]);
+  });
+
+  it("T. an Overdue Reminder (no longer a member of activeDue) is never eligible, regardless of notify/capability — eligibility only ever considers activeDue's own members", () => {
+    const input = baseInput({ activeDue: [] }); // the Overdue occurrence has already left activeDue entirely
+    expect(resolveNotificationEligibleKeys(input)).toEqual([]);
+  });
+
+  it("U. a denied capability produces no Reminder eligibility", () => {
+    const input = baseInput({ activeDue: [makeReminder("r:1")], capability: "denied" });
+    expect(resolveNotificationEligibleKeys(input)).toEqual([]);
+  });
+
+  it("V. an unsupported capability produces no Reminder eligibility", () => {
+    const input = baseInput({ activeDue: [makeReminder("r:1")], capability: "unsupported" });
+    expect(resolveNotificationEligibleKeys(input)).toEqual([]);
+  });
+
+  it("kind itself never affects eligibility — an identical Alarm and Reminder (same notify/hidden/capability/attempted state) resolve identically", () => {
+    const alarmResult = resolveNotificationEligibleKeys(baseInput({ activeDue: [makeOccurrence("x:1")] }));
+    const reminderResult = resolveNotificationEligibleKeys(baseInput({ activeDue: [makeReminder("x:1")] }));
+    expect(alarmResult).toEqual(reminderResult);
+  });
+});
+
 describe("resolveStaleNotificationKeys", () => {
   it("O. an open key absent from active occurrences is stale", () => {
     expect(resolveStaleNotificationKeys([], new Set(["a:1"]))).toEqual(["a:1"]);
@@ -157,6 +249,18 @@ describe("resolveStaleNotificationKeys", () => {
 
   it("returns an empty array for an empty openKeys set", () => {
     expect(resolveStaleNotificationKeys([makeOccurrence("a:1")], new Set())).toEqual([]);
+  });
+
+  it("Phase 7E.5 — R/S. a mixed Alarm+Reminder Done all/Dismiss all/Clear all leaves activeDue empty, so every open key of either kind is correctly identified as stale for cleanup", () => {
+    const openKeys = new Set(["a:1", "r:1", "r:2"]); // one Alarm, two Reminders, all just acknowledged
+    expect(resolveStaleNotificationKeys([], openKeys)).toEqual(["a:1", "r:1", "r:2"]);
+  });
+
+  it("Phase 7E.5 — acknowledging one occurrence (of either kind) in a mixed active set only stales its own key, never a sibling of the other kind", () => {
+    // "a:1" (the Alarm) was just Dismissed and left activeDue; "r:1" (the Reminder) remains active.
+    const activeDue = [makeOccurrence("r:1", { kind: "reminder", label: "Still active" })];
+    const openKeys = new Set(["a:1", "r:1"]);
+    expect(resolveStaleNotificationKeys(activeDue, openKeys)).toEqual(["a:1"]);
   });
 });
 
