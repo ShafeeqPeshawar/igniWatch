@@ -626,6 +626,59 @@ describe("reconcileAlarmRuntime (Phase 7C2.2)", () => {
     expect(afterEdit.activeDue).toHaveLength(1);
   });
 
+  // Phase 7E.6 audit — the disable/delete/edit-while-active mechanism above
+  // is proven exclusively with `kind: "alarm"` fixtures (dailyDefinition's
+  // own default). Nothing in reconcileDue/toActiveOccurrence branches on
+  // kind (confirmed by inspection — kind is only ever copied through), but
+  // no existing test exercised the identical invariant with an explicit
+  // Reminder definition. This closes that labeling gap directly rather than
+  // resting on kind-agnosticism alone.
+  it("Phase 7E.6 — disabling, deleting, and editing a Reminder definition after its occurrence is active does not remove the current active occurrence", () => {
+    const reminder = dailyDefinition("r", { kind: "reminder", label: "Call John", soundId: "bell" });
+    const initial = reconcileAlarmRuntime(createInitialRingingCoordinatorState(), [reminder], DUE_AT, RUNTIME_TIME_ZONE);
+    expect(initial.activeDue).toHaveLength(1);
+    expect(initial.activeDue[0].kind).toBe("reminder");
+
+    const afterDisable = reconcileAlarmRuntime(initial, [dailyDefinition("r", { kind: "reminder", label: "Call John", enabled: false })], DUE_AT + 1000, RUNTIME_TIME_ZONE);
+    expect(afterDisable.activeDue).toHaveLength(1);
+    expect(afterDisable.activeDue[0].label).toBe("Call John"); // snapshot unchanged
+
+    const afterDelete = reconcileAlarmRuntime(afterDisable, [], DUE_AT + 2000, RUNTIME_TIME_ZONE);
+    expect(afterDelete.activeDue).toHaveLength(1);
+
+    const edited = dailyDefinition("r", {
+      kind: "reminder",
+      label: "Call John's office instead", // message edit, while active
+      recurrence: { type: "daily", hour: 20, minute: 0 },
+      scheduleEffectiveFrom: DUE_AT + 2500,
+    });
+    const afterEdit = reconcileAlarmRuntime(afterDelete, [edited], DUE_AT + 3000, RUNTIME_TIME_ZONE);
+    expect(afterEdit.activeDue).toHaveLength(1);
+    expect(afterEdit.activeDue[0].label).toBe("Call John"); // still the original snapshot, never the edited message
+  });
+
+  // Phase 7E.6 audit — every existing "survives deletion/disable" test uses
+  // a single active definition. This proves the union-merge has no
+  // cross-item coupling: deleting one of two simultaneously-active
+  // occurrences leaves the other not just present but still correctly
+  // re-confirmed as due on continued ticks (not a one-shot survival).
+  it("Phase 7E.6 — deleting one of two simultaneously-active occurrences (mixed kind) does not disturb the other, across continued ticks", () => {
+    const alarm = dailyDefinition("a", { kind: "alarm", soundId: "bell" });
+    const reminder = dailyDefinition("r", { kind: "reminder", label: "Still here", soundId: "chime" });
+    const initial = reconcileAlarmRuntime(createInitialRingingCoordinatorState(), [alarm, reminder], DUE_AT, RUNTIME_TIME_ZONE);
+    expect(initial.activeDue.map((o) => o.definitionId).sort()).toEqual(["a", "r"]);
+
+    // "a" is deleted; "r" is the only survivor in the definitions list from here on.
+    let state = reconcileAlarmRuntime(initial, [reminder], DUE_AT + 1000, RUNTIME_TIME_ZONE);
+    expect(state.activeDue.map((o) => o.definitionId).sort()).toEqual(["a", "r"]); // "a" still active (never removed except via dismiss)
+
+    // Further ticks continue to correctly re-confirm "r" without disturbing "a"'s surviving entry.
+    state = reconcileAlarmRuntime(state, [reminder], DUE_AT + 2000, RUNTIME_TIME_ZONE);
+    state = reconcileAlarmRuntime(state, [reminder], DUE_AT + 3000, RUNTIME_TIME_ZONE);
+    expect(state.activeDue).toHaveLength(2);
+    expect(state.activeDue.find((o) => o.definitionId === "r")?.label).toBe("Still here");
+  });
+
   it("enable -> disable -> enable within the same grace window resolves the identical occurrence, never a duplicate (Phase 7C2.5 audit)", () => {
     // lastHandledOccurrenceKey is untouched by either setEnabled call (see
     // scheduled-item.ts's own doc comment), so disabling/re-enabling never
