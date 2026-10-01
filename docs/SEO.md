@@ -127,8 +127,12 @@ Same treatment as the other tools, with one deliberate difference — the route 
 - Single `h1`, the plain product label ("Alarms") — same "visible label ≠ SEO phrasing" split as every other tool.
 - Restrained supporting content (`AlarmsSeoContent`), the same short shape from the start: a brief intro, two `<dt>/<dd>` pairs, a one-line "Useful for" list, reciprocal links to Stopwatch/Countdown/Pomodoro.
 - Added to the homepage `FeaturePreview` tool grid — the same Time Zone Converter precedent, no `primaryNav` item.
-- `/alarms` is the already-approved unified future home for both Alarms and Reminders (Phase 7A) — this sub-phase populates it with Alarm-only content; no `/reminders` route was created, and none should be until Phase 7E.
+- `/alarms` is the already-approved unified future home for both Alarms and Reminders (Phase 7A) — this sub-phase populates it with Alarm-only content; no `/reminders` route was created. (Superseded — see "Phase 7F status" below: the copy gap this note anticipated was closed, keeping the same no-`/reminders` decision.)
 - No structured data, no keyword-stuffed variants of "alarm clock."
+
+## Phase 7F status: `/alarms` SEO content now covers both Alarms and Reminders (COMPLETE)
+
+Phase 7E (7E.1–7E.7) shipped the full Reminders feature onto `/alarms`, but its SEO metadata and supporting content remained Alarm-only — a real, accurate gap flagged by the Phase 7F audit and closed in this round, content/metadata only, with no behavioral or routing change. `src/app/alarms/page.tsx`'s title/meta description (now "Alarms & Reminders" / mentioning both once/daily/weekday/custom recurring alarms and quick one-time reminders) and `AlarmsSeoContent`'s copy (heading, intro, two new `<dt>/<dd>` pairs describing Reminder scheduling-by-date/duration and Done/Overdue handling, and an expanded "Useful for" line) now accurately describe both capabilities, strictly limited to what's actually implemented — no Snooze, no Reminder history, no recurring-Reminder creation UI, no guaranteed browser-closed delivery, no native mobile push, no cloud sync/accounts, none of which are mentioned. `/alarms` remains the single canonical route for both — **no `/reminders` route exists or is planned**; the in-app `h1` ("Alarms," `alarms-app.tsx`) and the existing Alarms/Reminders section headers inside the app itself were deliberately left unchanged, since this round is public-facing metadata/content only, not an app-shell redesign.
 
 ## Rendering approach
 
