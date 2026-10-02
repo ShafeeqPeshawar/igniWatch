@@ -157,12 +157,18 @@ This file tracks feature-level scope and status as phases land. Update the statu
 | Final Phase 7 accessibility/performance/human review + checkpoint | **Phase 7F COMPLETE and HUMAN REVIEWED** — a phase-wide consolidation audit (mirroring 7C2.6/7D.5/7E.7's shape, covering all of 7A-7E) found zero Alarm/Reminder regression, zero blocking accessibility defect (keyboard/focus/semantics/live-regions/reduced-motion all reconfirmed structurally sound), and zero performance/runtime-architecture defect (static search reconfirmed exactly one `useAlarmRuntime()` call site, one `new Notification(` site, two `AudioContext` sites, no duplicate scheduler). Closed one stale `docs/ACCESSIBILITY.md` status heading and updated `/alarms`'s public-facing SEO metadata/content — previously Alarm-only despite Reminders shipping there since 7E.3 — to accurately describe both, limited strictly to implemented functionality; content/metadata only, no scheduling/runtime/domain code touched. A targeted human keyboard check on the Reminder Edit dialog found both the Save-path and Cancel-path close-focus destinations to be real, reachable, operable controls — not a blocking defect, documented as observed rather than judged. Full suite 970/970, lint/TypeScript/build/`git diff --check` all clean. **Phase 7 — Reminders & Alarms — is now COMPLETE and HUMAN APPROVED in full** (7A through 7F). See [ARCHITECTURE.md](ARCHITECTURE.md), "Phase 7F" |
 | Snooze | **Approved deferral** beyond MVP — not implemented 7B-7F; see [ARCHITECTURE.md](ARCHITECTURE.md) |
 
-## Phase 8 — Ambient sounds
+## Phase 8 — Ambient sounds (8A COMPLETE and HUMAN APPROVED — foundation only; 8B–8G not started)
 
 | Feature | Status |
 |---|---|
-| Ambient sound options (rain, wind, breeze, etc.) | Planned |
-| Volume control and mute | Planned |
+| Ambient sound catalogue (Rain, Wind, Breeze) | **Phase 8A COMPLETE (foundation only)** — `src/lib/audio/ambient-sounds.ts` defines the frozen three-sound catalogue with a forward-looking `assetPath` contract; no audio file exists yet (Phase 8B). See [ARCHITECTURE.md](ARCHITECTURE.md), "Phase 8A" |
+| One-sound-at-a-time playback state model, incl. future Alarm interruption/resume contract | **Phase 8A COMPLETE (foundation only)** — pure, fully unit-tested `idle`/`playing`/`paused`/`interrupted` state model (`src/lib/audio/ambient-playback.ts`); the Alarm interruption/resume contract is implemented and tested but **not wired to Alarm** in this round |
+| `/ambient-sounds` route shell | **Phase 8A COMPLETE and HUMAN APPROVED (foundation only)** — functional sound selector; Play/Pause/volume/mute present but intentionally `disabled` (no audio asset yet, no fake playback). Added to the homepage tool grid and sitemap, no `primaryNav` item. Human real-browser visual review passed on desktop (light/dark) and mobile (~399×844) with no defect found |
+| Recorded local audio loops | **Not started (Phase 8B)** — approved product decision; asset source/licence/format to be established before any file is committed |
+| Player controls + persistence/navigation behaviour | **Not started (Phase 8C)** |
+| Alarm interruption/resume integration | **Not started (Phase 8D)** — architecture/contract ready from 8A, not yet wired |
+| Countdown/Pomodoro/Reminder coexistence validation | **Not started (Phase 8E)** |
+| Volume control and mute | **Not started (functional behaviour) — model complete (Phase 8A)** |
 
 ## Phase 9 — PWA / offline
 

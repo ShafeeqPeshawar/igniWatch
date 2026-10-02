@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlarmClock, ArrowLeftRight, Focus, Globe2, Hourglass, Timer } from "lucide-react";
+import { AlarmClock, ArrowLeftRight, Focus, Globe2, Hourglass, Timer, Waves } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Container } from "@/components/ui/container";
 
@@ -40,6 +40,12 @@ const categories = [
     description: "Once, daily, weekday, or custom recurring alarms.",
     href: "/alarms",
   },
+  {
+    icon: Waves,
+    label: "Ambient Sounds",
+    description: "Calming Rain, Wind, and Breeze for focus and breaks.",
+    href: "/ambient-sounds",
+  },
 ] as const;
 
 export function FeaturePreview() {
@@ -51,9 +57,9 @@ export function FeaturePreview() {
         </h2>
         <p className="mt-2 max-w-2xl text-foreground-muted">
           The stopwatch, countdown timer, Pomodoro timer, world clock, time
-          zone converter, and alarms are live. More tools are in active
-          development, each getting its own focused, fast, fully
-          accessible page.
+          zone converter, and alarms are live, with ambient sounds now
+          underway. More tools are in active development, each getting its
+          own focused, fast, fully accessible page.
         </p>
 
         <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
