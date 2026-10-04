@@ -14,20 +14,39 @@ type AmbientPlayerControlsProps = {
 };
 
 /**
- * Phase 8A — the player-control shell. `disabled` is true for the whole
- * of Phase 8A (no audio asset exists yet — see docs/ARCHITECTURE.md,
- * "Phase 8A"): every control below is wired to its real
- * `use-ambient-sound.ts` action, but a native `disabled` attribute means
- * none of them can actually fire, so Phase 8A can never reach a
- * "playing" state with no real sound behind it. Phase 8B removes exactly
- * one prop (`disabled`) and this component's actual behavior is already
- * final — no rewrite, no temporary code being discarded.
+ * Phase 8A/8B — the player-control shell. `disabled` existed throughout
+ * Phase 8A and the first half of Phase 8B purely because no audio asset
+ * existed at the catalogue's `assetPath`s — enabling the controls
+ * without one would have meant Play silently failing against a missing
+ * file, exactly the "fake playback" this shell deliberately avoided.
+ * Now that the three product-owner-supplied local MP3s are in place
+ * (see docs/ARCHITECTURE.md, "Phase 8B"), `ambient-sounds-app.tsx`
+ * passes `disabled={false}` — no rewrite of this component was needed,
+ * exactly as planned. The prop itself is kept (not removed) since the
+ * underlying playback engine already handles a load/play failure
+ * silently rather than crashing; a future, explicitly-designed
+ * user-facing failure state could reuse it without a new prop.
  *
  * Plain native `<button>`s throughout, matching every other icon/text
  * button in this codebase (e.g. `alarm-row.tsx`'s Edit/Delete/Clear,
  * `sound-menu.tsx`'s trigger) rather than the shared `Button` primitive,
  * which is sized for pill-shaped primary actions, not a square icon
  * toggle or a compact text toggle.
+ *
+ * **Human-found UX fix (Phase 8B human audio testing):** the volume
+ * slider worked correctly, but its own real-browser test found a
+ * sighted user could reasonably mistake the bare horizontal track for
+ * an audio progress/seek bar rather than a volume control, since
+ * nothing but `aria-label` (invisible to sighted users) said otherwise.
+ * Fixed with a visible "Volume" `<label>` stacked directly above the
+ * slider (matching the small-caps field-label style already used
+ * elsewhere, e.g. `reminder-form-dialog.tsx`'s "Reminder"/"When"
+ * labels) rather than beside it, specifically so the label never
+ * competes with Play/Pause or Mute for horizontal room at narrow
+ * widths — a discoverability/accessibility refinement, not an audio
+ * behavior change. The label is the input's sole accessible name (no
+ * separate `aria-label` on the input itself), so the accessible name
+ * stays exactly "Volume," never a duplicated "Volume Volume."
  */
 export function AmbientPlayerControls({
   disabled,
@@ -52,9 +71,9 @@ export function AmbientPlayerControls({
           {isPlaying ? <Pause className="h-4 w-4" aria-hidden="true" /> : <Play className="h-4 w-4" aria-hidden="true" />}
         </button>
 
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <label htmlFor="ambient-volume" className="sr-only">
-            Ambient sound volume
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <label htmlFor="ambient-volume" className="text-xs font-medium uppercase tracking-wide text-foreground-muted">
+            Volume
           </label>
           <input
             id="ambient-volume"
@@ -81,8 +100,6 @@ export function AmbientPlayerControls({
           {muted ? "Muted" : "Mute"}
         </button>
       </div>
-
-      <p className="text-xs text-foreground-muted">Playback arrives in a future update — these controls are a preview of the player&apos;s final shape.</p>
     </div>
   );
 }

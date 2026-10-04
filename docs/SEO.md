@@ -141,8 +141,10 @@ Same treatment as every other tool route, with the same "don't claim more than i
 - Page-specific title ("Ambient Sounds"), meta description, canonical URL (`alternates.canonical: "/ambient-sounds"`), Open Graph/Twitter metadata — natural phrasing, no keyword stuffing.
 - Added to `sitemap.ts` (priority 0.9, `changeFrequency: "monthly"`, same tier as every other tool route).
 - Single `h1`, the plain product label ("Ambient Sounds") — same "visible label ≠ SEO phrasing" split as every other tool.
-- `AmbientSoundsSeoContent` describes the catalogue (Rain/Wind/Breeze) and the intended experience honestly as something igniWatch is *building*, not a finished player — since no audio asset or functional playback exists yet in Phase 8A, the copy never claims a working player, matching the explicit instruction not to advertise a capability this round doesn't implement.
+- `AmbientSoundsSeoContent` described the catalogue (Rain/Wind/Breeze) and the intended experience honestly as something igniWatch was *building*, not a finished player, while no audio asset or functional playback existed — matching the explicit instruction not to advertise a capability that round didn't implement.
 - Added to the homepage `FeaturePreview` tool grid — the same precedent already established for World Clock/Time Zone Converter/Alarms, no `primaryNav` item.
+
+**Phase 8B update:** now that three local recorded loops are wired and the player is functionally live, the "building" framing above is stale — `AmbientSoundsSeoContent`'s copy was updated to describe the feature as available ("igniWatch offers a small library of calming ambient sounds...") rather than upcoming, still strictly limited to what's implemented (three sounds, volume, mute — no claim of persistence, more sounds, or cross-tool integration). The page's `<title>`/meta description needed no change — they were already written in timeless, capability-neutral phrasing that was aspirational in Phase 8A and is now simply accurate.
 - No structured data, no keyword-stuffed variants of "ambient sounds"/"white noise."
 
 ## Rendering approach
