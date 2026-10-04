@@ -33,6 +33,8 @@ Phase 8A introduces no new security or privacy surface. No audio is requested fr
 
 **Phase 8B (`lib/audio/ambient-player.ts`) carries the identical posture forward.** The engine's only I/O is loading a same-origin `<audio src>` against the three local files now present under `public/audio/ambient/` — never a remote URL, never a third-party CDN. No microphone access, no recording, no remote tracking, no new permission of any kind, no new dependency.
 
+**Phase 8C adds one new local-only persisted preference and nothing else.** Selected sound, volume, and mute are stored under a single new `localStorage` key, `igniwatch-ambient-preferences`, via the same `createPersistedJsonPreferenceStore` factory every other structured preference in this app already uses — local-only, no account/server sync, no analytics of any kind on sound/volume/mute choices. Playback status is deliberately never persisted, so nothing about *when* a user plays Ambient sounds is ever written to storage. Ambient now continuing across SPA route navigation is purely an in-memory (module-level) consequence of this being a single-page application — no new cross-tab, cross-device, or cross-session capability was introduced. No microphone, no recording, no remote tracking, no new permission, no new dependency.
+
 ## Future phases
 
 When accounts, payments, cloud synchronization, or shared/synced timers are introduced (see [ROADMAP.md](ROADMAP.md) Phase 10+ and [MONETIZATION.md](MONETIZATION.md)), each must be designed securely at that time: proper authentication, authorization, transport security, and data-handling review appropriate to what's being built. None of that design work is done speculatively now — this document is updated when that phase actually begins.

@@ -4,13 +4,14 @@ import { useAmbientSound } from "@/hooks/use-ambient-sound";
 import { AmbientSoundSelector } from "./ambient-sound-selector";
 import { AmbientPlayerControls } from "./ambient-player-controls";
 
-// Phase 8A/8B — sound selection and the real Play/Pause/volume/mute
-// playback engine behind it (`use-ambient-sound.ts`,
-// `lib/audio/ambient-player.ts`) are both real and tested since the
-// start of Phase 8B. The player controls were rendered `disabled`
-// while no audio asset existed at the catalogue's assetPaths; now that
-// the three product-owner-supplied local MP3s are in place (see
-// docs/ARCHITECTURE.md, "Phase 8B"), the controls are live.
+// Phase 8A-8C — sound selection and the real Play/Pause/volume/mute
+// playback engine behind it are both real and tested. Since Phase 8C,
+// `useAmbientSound()` (`use-ambient-sound.ts`) is a view onto a single
+// module-level, application-wide Ambient runtime rather than this
+// component's own state — this component owns no playback logic of
+// its own, and nothing here changes when the user navigates to and
+// from other igniWatch routes while a sound is playing. See
+// docs/ARCHITECTURE.md, "Phase 8C."
 export function AmbientSoundsApp() {
   const ambient = useAmbientSound();
 
