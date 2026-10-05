@@ -176,12 +176,14 @@ This file tracks feature-level scope and status as phases land. Update the statu
 | Final accessibility/responsive/performance/human review | **Phase 8F COMPLETE and HUMAN APPROVED** — a full discovery/audit found zero production defects; one human-found UX refinement (a speaker icon + "Mute"/"Unmute" wording replacing the prior text-only control, with a CSS Grid layout aligning it to the slider's own line and a stable-width technique preventing the slider from resizing on toggle) was implemented and human-re-tested. See [ACCESSIBILITY.md](ACCESSIBILITY.md), "Phase 8F status" |
 | Final Phase 8 audit, documentation reconciliation, and checkpoint | **Phase 8G COMPLETE** — a fresh, from-the-code re-audit of the complete feature found zero genuine production defect; two stale documentation references (a `docs/SECURITY.md` heading, and `docs/ARCHITECTURE.md`'s Phase 8 narrative missing its 8F/8G close) were found and corrected. No human re-test required — no production UI/behavior changed this round. **Phase 8 — Ambient Sounds — is now COMPLETE and HUMAN APPROVED in full (8A through 8G).** See [ARCHITECTURE.md](ARCHITECTURE.md), "Phase 8G" |
 
-## Phase 9 — PWA / offline
+## Phase 9 — PWA / offline (9A COMPLETE; 9B COMPLETE and HUMAN APPROVED; 9C-9H not started)
 
 | Feature | Status |
 |---|---|
-| Installable PWA | Planned |
-| Offline support (Chrome/Edge/Android-first, iOS degraded) | Planned |
+| PWA/offline discovery and architecture | **Phase 9A COMPLETE** — zero file changes; confirmed no existing PWA support, audited every tool's offline capability, defined a 7-level offline scope (open-app Alarm/Reminder parity in scope; backgrounded/closed-app Alarm reliability explicitly excluded), and secured 5 product decisions (Ambient = cache-on-first-use, installation = browser-native only, offline indicator = small visible badge, updates = user-controlled "Update available — Reload" with no forced reload while a timer/Alarm/Ambient session may be active, Notifications out of scope). See [ARCHITECTURE.md](ARCHITECTURE.md), "Phase 9A" |
+| Web app manifest / installability foundation | **Phase 9B COMPLETE and HUMAN APPROVED** — `src/app/manifest.ts` (Next.js's native App Router convention) ships `name`/`short_name`/`description`/`start_url`/`scope`/`display`/`background_color`/`theme_color`/`icons`, confirmed valid and auto-linked in the built output. PWA icons (192×192, 512×512, 512×512 maskable with genuine safe-zone padding, 180×180 Apple touch icon) generated from the product-owner-supplied approved master image (`assets/branding/igniwatch-pwa-master.png`) via `sharp` (an already-resolved Next.js dependency, nothing newly installed). Human-tested in a real browser: manifest/icon rendering in Chrome DevTools, maskable safe-area preview, Apple touch icon integration, and no visual regression in light/dark/mobile. No Service Worker, no caching, no install UI, no offline behavior — see [ARCHITECTURE.md](ARCHITECTURE.md), "Phase 9B" |
+| Installable PWA (full) | Blocked on Phase 9C Service Worker work and production HTTPS/domain validation |
+| Offline support (Chrome/Edge/Android-first, iOS degraded) | Not started (Phase 9C onward) |
 
 ## Phase 10+ — Differentiators
 
