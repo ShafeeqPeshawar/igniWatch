@@ -57,10 +57,16 @@ export function selectAmbientSound(state: AmbientPlaybackState, soundId: Ambient
   return { ...state, selectedSoundId: soundId };
 }
 
-/** No-op without a selection — there is nothing to play yet. No-op if already playing. */
+/**
+ * No-op without a selection — there is nothing to play yet. No-op if
+ * already playing. Also a no-op while `"interrupted"` (Phase 8D) — an
+ * Alarm that paused Ambient remains fully authoritative until it ends
+ * the interruption itself (`endAmbientInterruption`); Play must never
+ * be able to silently override that from underneath an active Alarm.
+ */
 export function playAmbientSound(state: AmbientPlaybackState): AmbientPlaybackState {
   if (state.selectedSoundId === null) return state;
-  if (state.status === "playing") return state;
+  if (state.status === "playing" || state.status === "interrupted") return state;
   return { ...state, status: "playing" };
 }
 

@@ -70,6 +70,13 @@ describe("playAmbientSound", () => {
     const playing = playAmbientSound(selectAmbientSound(INITIAL_AMBIENT_PLAYBACK_STATE, "rain"));
     expect(playAmbientSound(playing)).toBe(playing);
   });
+
+  it("Phase 8D: is a no-op while interrupted — Play must never override an active Alarm", () => {
+    const playing = playAmbientSound(selectAmbientSound(INITIAL_AMBIENT_PLAYBACK_STATE, "rain"));
+    const interrupted = beginAmbientInterruption(playing);
+    expect(interrupted.status).toBe("interrupted");
+    expect(playAmbientSound(interrupted)).toBe(interrupted);
+  });
 });
 
 describe("pauseAmbientSound", () => {

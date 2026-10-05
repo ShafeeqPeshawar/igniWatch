@@ -317,3 +317,188 @@ describe("sound switching and selection semantics", () => {
     expect(getLiveStatusSnapshot()).toBe("idle");
   });
 });
+
+describe("Phase 8D — Alarm interruption/resume", () => {
+  it("playing -> interrupted -> resumes to playing once the interruption ends", async () => {
+    const env = stubAmbientEnvironment();
+    const { selectSound, play, beginInterruption, endInterruption, getLiveStatusSnapshot } = await import("./use-ambient-sound");
+
+    selectSound("rain");
+    play();
+    expect(getLiveStatusSnapshot()).toBe("playing");
+
+    beginInterruption();
+    expect(getLiveStatusSnapshot()).toBe("interrupted");
+    expect(env.getLatestInstance().pauseCallCount).toBeGreaterThanOrEqual(1);
+
+    endInterruption();
+    expect(getLiveStatusSnapshot()).toBe("playing");
+  });
+
+  it("a previously-paused Ambient has no side effect from an interruption, and stays paused afterward", async () => {
+    stubAmbientEnvironment();
+    const { selectSound, play, pause, beginInterruption, endInterruption, getLiveStatusSnapshot } = await import("./use-ambient-sound");
+
+    selectSound("rain");
+    play();
+    pause();
+    expect(getLiveStatusSnapshot()).toBe("paused");
+
+    beginInterruption();
+    expect(getLiveStatusSnapshot()).toBe("paused"); // no side effect
+
+    endInterruption();
+    expect(getLiveStatusSnapshot()).toBe("paused"); // still no side effect — never auto-resumed
+  });
+
+  it("an idle Ambient has no side effect from an interruption, and stays idle afterward", async () => {
+    stubAmbientEnvironment();
+    const { beginInterruption, endInterruption, getLiveStatusSnapshot } = await import("./use-ambient-sound");
+
+    expect(getLiveStatusSnapshot()).toBe("idle");
+    beginInterruption();
+    expect(getLiveStatusSnapshot()).toBe("idle");
+    endInterruption();
+    expect(getLiveStatusSnapshot()).toBe("idle"); // never auto-started
+  });
+
+  it("a muted, playing Ambient resumes still muted after the interruption ends", async () => {
+    const env = stubAmbientEnvironment();
+    const { selectSound, play, setMuted, beginInterruption, endInterruption, getAmbientPreferencesSnapshot } = await import("./use-ambient-sound");
+
+    selectSound("rain");
+    play();
+    setMuted(true);
+    beginInterruption();
+    endInterruption();
+
+    expect(getAmbientPreferencesSnapshot().muted).toBe(true);
+    expect(env.getLatestInstance().muted).toBe(true);
+  });
+
+  it("a muted, paused Ambient is unaffected by an interruption cycle", async () => {
+    stubAmbientEnvironment();
+    const { selectSound, play, pause, setMuted, beginInterruption, endInterruption, getLiveStatusSnapshot, getAmbientPreferencesSnapshot } =
+      await import("./use-ambient-sound");
+
+    selectSound("rain");
+    play();
+    setMuted(true);
+    pause();
+
+    beginInterruption();
+    endInterruption();
+
+    expect(getLiveStatusSnapshot()).toBe("paused");
+    expect(getAmbientPreferencesSnapshot().muted).toBe(true);
+  });
+
+  it("Decision A: Play cannot make Ambient audibly playing while interrupted", async () => {
+    const env = stubAmbientEnvironment();
+    const { selectSound, play, beginInterruption, getLiveStatusSnapshot } = await import("./use-ambient-sound");
+
+    selectSound("rain");
+    play();
+    beginInterruption();
+    const playCallsAtInterruption = env.getLatestInstance().playCallCount;
+
+    play(); // attempted while interrupted — must not override the Alarm
+
+    expect(getLiveStatusSnapshot()).toBe("interrupted");
+    expect(env.getLatestInstance().playCallCount).toBe(playCallsAtInterruption);
+  });
+
+  it("Decision B: Ambient remains interrupted until the bridge explicitly ends the interruption, regardless of how many begin calls occur", async () => {
+    stubAmbientEnvironment();
+    const { selectSound, play, beginInterruption, getLiveStatusSnapshot } = await import("./use-ambient-sound");
+
+    selectSound("rain");
+    play();
+    beginInterruption(); // Alarm A begins ringing
+    beginInterruption(); // Alarm B also begins ringing — idempotent, still interrupted
+
+    expect(getLiveStatusSnapshot()).toBe("interrupted");
+  });
+
+  it("Decision D: selecting a different sound while interrupted updates the persisted selection without resuming audio, and the new sound is what resumes", async () => {
+    const env = stubAmbientEnvironment();
+    const { selectSound, play, beginInterruption, endInterruption, getLiveStatusSnapshot, getAmbientPreferencesSnapshot } = await import(
+      "./use-ambient-sound"
+    );
+
+    selectSound("rain");
+    play();
+    beginInterruption();
+    const playCallsWhileInterrupted = env.getLatestInstance().playCallCount;
+
+    selectSound("wind"); // changed while interrupted
+
+    expect(getAmbientPreferencesSnapshot().soundId).toBe("wind"); // preference updated immediately
+    expect(getLiveStatusSnapshot()).toBe("interrupted"); // still silent
+    expect(env.getLatestInstance().playCallCount).toBe(playCallsWhileInterrupted); // no audible change
+
+    endInterruption();
+
+    expect(getLiveStatusSnapshot()).toBe("playing");
+    expect(env.getLatestInstance().src).toBe("/audio/ambient/wind.mp3"); // the latest selection, not the frozen one
+  });
+
+  it("volume changes while interrupted do not resume Ambient, and the latest value is honored on resume", async () => {
+    const env = stubAmbientEnvironment();
+    const { selectSound, play, setVolume, beginInterruption, endInterruption, getLiveStatusSnapshot } = await import("./use-ambient-sound");
+
+    selectSound("rain");
+    play();
+    beginInterruption();
+    setVolume(0.25);
+
+    expect(getLiveStatusSnapshot()).toBe("interrupted");
+
+    endInterruption();
+
+    expect(getLiveStatusSnapshot()).toBe("playing");
+    expect(env.getLatestInstance().volume).toBe(0.25);
+  });
+
+  it("mute changes while interrupted do not resume Ambient", async () => {
+    stubAmbientEnvironment();
+    const { selectSound, play, setMuted, beginInterruption, getLiveStatusSnapshot } = await import("./use-ambient-sound");
+
+    selectSound("rain");
+    play();
+    beginInterruption();
+    setMuted(true);
+
+    expect(getLiveStatusSnapshot()).toBe("interrupted");
+  });
+
+  it("a Sound-Off Alarm still interrupts Ambient — the bridge triggers on kind, not on Ambient's own sound/mute state", async () => {
+    // This hook only exposes beginInterruption/endInterruption; the
+    // kind-vs-Sound-Off distinction itself is the bridge's own concern
+    // (see use-alarm-ambient-interruption-bridge.test.ts's
+    // "a Sound-Off Alarm still counts" case) — this test only confirms
+    // that calling beginInterruption produces the correct Ambient-side
+    // effect regardless of why it was called.
+    stubAmbientEnvironment();
+    const { selectSound, play, beginInterruption, getLiveStatusSnapshot } = await import("./use-ambient-sound");
+
+    selectSound("rain");
+    play();
+    beginInterruption();
+
+    expect(getLiveStatusSnapshot()).toBe("interrupted");
+  });
+
+  it("reload model: ending an interruption against a fresh, idle runtime never auto-starts playback", async () => {
+    stubAmbientEnvironment();
+    const { endInterruption, getLiveStatusSnapshot } = await import("./use-ambient-sound");
+
+    // Simulates an Alarm runtime reconstructing an active Alarm after a
+    // hard reload, then later being dismissed, while Ambient itself has
+    // no live interrupted session to resume (Phase 8C: status never
+    // persists, a fresh module load always starts idle).
+    expect(getLiveStatusSnapshot()).toBe("idle");
+    endInterruption();
+    expect(getLiveStatusSnapshot()).toBe("idle");
+  });
+});

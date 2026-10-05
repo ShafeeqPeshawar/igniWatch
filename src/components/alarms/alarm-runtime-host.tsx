@@ -3,6 +3,7 @@
 import { useAlarmRuntime } from "@/hooks/use-alarm-runtime";
 import { useAlarmAudioBridge, usePrimeAlarmAudioOnFirstGesture } from "@/hooks/use-alarm-audio-bridge";
 import { useAlarmNotificationBridge } from "@/hooks/use-alarm-notification-bridge";
+import { useAlarmAmbientInterruptionBridge } from "@/hooks/use-alarm-ambient-interruption-bridge";
 import { AlarmRingingSurface } from "./alarm-ringing-surface";
 
 /**
@@ -33,7 +34,12 @@ import { AlarmRingingSurface } from "./alarm-ringing-surface";
  * (Phase 7D.3b) is a third, independent bridge instance, consuming only
  * `activeDue`/`hourFormat`/`localTimeZone` from the same single runtime —
  * never `currentAudioOwnerKey` or anything audio-related, by design (see
- * that hook's own doc comment).
+ * that hook's own doc comment). `useAlarmAmbientInterruptionBridge`
+ * (Phase 8D) is a fourth, independent bridge instance, consuming only
+ * `activeDue` — it holds no state of its own, only decides when to call
+ * Ambient's own already-existing `beginInterruption`/`endInterruption`
+ * (see that hook's own doc comment for the full Alarm-kind-only,
+ * edge-triggered contract).
  *
  * **Must never be mounted more than once.** `useAlarmRuntime` owns its
  * coordinator state via a plain `useState`, not a module-level store (see
@@ -48,5 +54,6 @@ export function AlarmRuntimeHost() {
   useAlarmAudioBridge(runtime.activeDue, runtime.currentAudioOwnerKey, runtime.handleAudioTurnFinished);
   usePrimeAlarmAudioOnFirstGesture();
   useAlarmNotificationBridge(runtime.activeDue, runtime.hourFormat, runtime.localTimeZone);
+  useAlarmAmbientInterruptionBridge(runtime.activeDue);
   return <AlarmRingingSurface runtime={runtime} />;
 }
