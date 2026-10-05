@@ -171,8 +171,8 @@ This file tracks feature-level scope and status as phases land. Update the statu
 | Ambient continues across SPA route navigation; reconnecting at `/ambient-sounds` reflects the live session | **Phase 8C COMPLETE and HUMAN APPROVED** — `use-ambient-sound.ts` is now a single, module-level, application-wide runtime; human-confirmed across Ambient Sounds → Stopwatch → Countdown → Pomodoro → back, with no restart and no duplicate audio |
 | Hard reload restores preferences only, never playback | **Phase 8C COMPLETE and HUMAN APPROVED** — human-confirmed the player is idle (never auto-playing, never showing "Paused") immediately after a hard refresh, with preferences intact |
 | Alarm interruption/resume integration (pause on ringing, resume on final Dismiss, Sound-Off still interrupts, latest sound selection wins) | **Phase 8D COMPLETE and HUMAN APPROVED** — `use-alarm-ambient-interruption-bridge.ts`, mounted from `AlarmRuntimeHost`, calling Ambient's own `beginInterruption`/`endInterruption`. Human-confirmed across normal/paused/idle/Sound-Off/multiple-Alarm/navigation/hard-reload scenarios. See [ARCHITECTURE.md](ARCHITECTURE.md), "Phase 8D" |
-| Reminder/Countdown/Pomodoro coexistence wiring | **Not started (Phase 8E)** — rule already decided (play over Ambient, never pause it), not yet wired |
-| Countdown/Pomodoro/Reminder coexistence validation | **Not started (Phase 8E)** |
+| Reminder/Countdown/Pomodoro coexistence wiring | **Phase 8E COMPLETE and HUMAN APPROVED** — already correctly satisfied by the existing, unmodified `use-alarm-ambient-interruption-bridge.ts` (Alarm-kind-only filter); zero production code change needed. See [ARCHITECTURE.md](ARCHITECTURE.md), "Phase 8E" |
+| Countdown/Pomodoro/Reminder coexistence validation | **Phase 8E COMPLETE and HUMAN APPROVED** — human-confirmed audible Reminder/Countdown/Pomodoro playing over Ambient, Sound-Off variants, and a combined Reminder+Alarm scenario proving Alarm-exclusive interruption. See [ARCHITECTURE.md](ARCHITECTURE.md), "Phase 8E" |
 | Volume control and mute | **Not started (functional behaviour) — model complete (Phase 8A)** |
 
 ## Phase 9 — PWA / offline

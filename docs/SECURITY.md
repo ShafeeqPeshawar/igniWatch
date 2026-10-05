@@ -37,6 +37,8 @@ Phase 8A introduces no new security or privacy surface. No audio is requested fr
 
 **Phase 8D introduces no new storage, permission, or network surface at all.** The Alarm→Ambient interruption bridge reads only `activeDue` (already-existing, in-memory Alarm runtime data) and calls Ambient's own already-existing functions — it persists nothing, reads nothing from storage, and makes no request of any kind. Interruption state remains exactly where Phase 8C already placed the live status: in-memory only, never written to `localStorage`.
 
+**Phase 8E introduces no code, and therefore no new storage, permission, or network surface of any kind.** The coexistence validation confirmed by direct inspection that Reminder's sound (sharing Alarm's existing `alarmSession`) and Countdown/Pomodoro's own completion sounds (each their own pre-existing per-component `AudioContext`) read and write no Ambient-related state, local or otherwise — `igniwatch-ambient-preferences` remains the only Ambient-related persisted key, unchanged.
+
 ## Future phases
 
 When accounts, payments, cloud synchronization, or shared/synced timers are introduced (see [ROADMAP.md](ROADMAP.md) Phase 10+ and [MONETIZATION.md](MONETIZATION.md)), each must be designed securely at that time: proper authentication, authorization, transport security, and data-handling review appropriate to what's being built. None of that design work is done speculatively now — this document is updated when that phase actually begins.

@@ -42,6 +42,8 @@ The stopwatch and countdown timer both confirm this in practice: `StopwatchApp`/
 
 **Phase 8D's Alarm→Ambient bridge (`use-alarm-ambient-interruption-bridge.ts`) adds exactly one effect to the already-mounted `AlarmRuntimeHost`, with no new timer, listener, or synchronization mechanism of any kind.** The effect is edge-triggered on a single boolean (`hasActiveAlarmOccurrence(activeDue)`), so React's own dependency-comparison — not any custom polling or counting logic — is what prevents redundant `beginInterruption`/`endInterruption` calls while the active-Alarm-kind-occurrence count fluctuates above zero (a second Alarm joining, or one of two being dismissed, both leave the boolean's value unchanged and the effect does not re-run). No new `AudioContext`, no new `HTMLAudioElement` construction site — the bridge only ever calls Ambient's pre-existing `beginInterruption`/`endInterruption`, which themselves route through the one already-singleton session.
 
+**Phase 8E (Countdown/Pomodoro/Reminder coexistence validation) added no code at all, and therefore no new timer, listener, Audio/AudioContext construction, or runtime owner of any kind.** The validation confirmed, via direct source inspection, that Countdown's and Pomodoro's own `useCompletionSound()` `AudioContext` instances (already per-component, already pre-existing since before Phase 8) and Reminder's shared use of Alarm's own `alarmSession` singleton (already pre-existing since Phase 7) have zero code-level coupling to Ambient's `HTMLAudioElement` session — nothing in this round introduced, duplicated, or rewired any audio-owning construct.
+
 ## General practices
 
 - Lazy loading and code splitting for anything not needed on initial render (e.g. secondary tool variants, settings panels)
