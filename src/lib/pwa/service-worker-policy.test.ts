@@ -2,13 +2,18 @@ import { describe, expect, it, vi } from "vitest";
 import {
   AMBIENT_AUDIO_PATHS,
   AMBIENT_CACHE_NAME,
+  CORE_TOOL_ROUTE_PATHS,
   CURRENT_CACHE_NAMES,
+  ROUTE_VISITED_MESSAGE_TYPE,
   SHELL_CACHE_NAME,
   SHELL_PRECACHE_PATHS,
   cacheFirstThenStore,
+  cacheRouteOnVisit,
   classifyRequest,
   isAmbientAudioPath,
+  isCoreToolRoutePath,
   isObsoleteIgniwatchCache,
+  isRouteVisitedMessage,
   isShellStaticAssetPath,
   networkFirstThenCache,
   type CacheLike,
@@ -257,5 +262,159 @@ describe("cacheFirstThenStore — offline failure handling fix", () => {
     await cacheFirstThenStore(request, cache, fetchImpl);
 
     expect(cache.entries.has(request.url)).toBe(false);
+  });
+});
+
+describe("isCoreToolRoutePath", () => {
+  it("accepts every allow-listed core tool route", () => {
+    for (const path of CORE_TOOL_ROUTE_PATHS) {
+      expect(isCoreToolRoutePath(path)).toBe(true);
+    }
+  });
+
+  it("rejects Alarms, Ambient Sounds, and other non-core routes", () => {
+    expect(isCoreToolRoutePath("/alarms")).toBe(false);
+    expect(isCoreToolRoutePath("/ambient-sounds")).toBe(false);
+    expect(isCoreToolRoutePath("/")).toBe(false);
+    expect(isCoreToolRoutePath("/reminders")).toBe(false);
+    expect(isCoreToolRoutePath("/random")).toBe(false);
+  });
+
+  it("contains exactly the five expected core tool routes", () => {
+    expect(CORE_TOOL_ROUTE_PATHS).toEqual([
+      "/stopwatch",
+      "/countdown-timer",
+      "/pomodoro-timer",
+      "/world-clock",
+      "/time-zone-converter",
+    ]);
+  });
+});
+
+describe("isRouteVisitedMessage", () => {
+  it("accepts a well-formed message", () => {
+    expect(isRouteVisitedMessage({ type: ROUTE_VISITED_MESSAGE_TYPE, pathname: "/world-clock" })).toBe(true);
+  });
+
+  it("rejects null, undefined, and non-object data", () => {
+    expect(isRouteVisitedMessage(null)).toBe(false);
+    expect(isRouteVisitedMessage(undefined)).toBe(false);
+    expect(isRouteVisitedMessage("a string")).toBe(false);
+    expect(isRouteVisitedMessage(42)).toBe(false);
+  });
+
+  it("rejects a message with the wrong type value", () => {
+    expect(isRouteVisitedMessage({ type: "something-else", pathname: "/world-clock" })).toBe(false);
+  });
+
+  it("rejects a message with a missing or non-string pathname", () => {
+    expect(isRouteVisitedMessage({ type: ROUTE_VISITED_MESSAGE_TYPE })).toBe(false);
+    expect(isRouteVisitedMessage({ type: ROUTE_VISITED_MESSAGE_TYPE, pathname: 42 })).toBe(false);
+    expect(isRouteVisitedMessage({ type: ROUTE_VISITED_MESSAGE_TYPE, pathname: null })).toBe(false);
+  });
+});
+
+describe("cacheRouteOnVisit — Phase 9D genuine-visit caching", () => {
+  it("fetches and caches an uncached, allow-listed core tool route", async () => {
+    const cache = createFakeCache();
+    const request = new Request("https://example.test/world-clock");
+    const response = new Response("<html>World Clock</html>", { status: 200 });
+    const fetchImpl = vi.fn().mockResolvedValue(response);
+
+    await cacheRouteOnVisit(request, cache, fetchImpl, new Set());
+
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(cache.entries.has(request.url)).toBe(true);
+  });
+
+  it("does nothing for a route outside the core-tool allow-list", async () => {
+    const cache = createFakeCache();
+    const request = new Request("https://example.test/alarms");
+    const fetchImpl = vi.fn();
+
+    await cacheRouteOnVisit(request, cache, fetchImpl, new Set());
+
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(cache.entries.has(request.url)).toBe(false);
+  });
+
+  it("does not fetch again when the route is already cached", async () => {
+    const cache = createFakeCache();
+    const request = new Request("https://example.test/pomodoro-timer");
+    await cache.put(request, new Response("already cached"));
+    const fetchImpl = vi.fn();
+
+    await cacheRouteOnVisit(request, cache, fetchImpl, new Set());
+
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("does not cache a failed network fetch", async () => {
+    const cache = createFakeCache();
+    const request = new Request("https://example.test/stopwatch");
+    const fetchImpl = vi.fn().mockRejectedValue(new TypeError("network error"));
+
+    await cacheRouteOnVisit(request, cache, fetchImpl, new Set());
+
+    expect(cache.entries.has(request.url)).toBe(false);
+  });
+
+  it("does not cache a non-OK network response", async () => {
+    const cache = createFakeCache();
+    const request = new Request("https://example.test/countdown-timer");
+    const fetchImpl = vi.fn().mockResolvedValue(new Response("not found", { status: 404 }));
+
+    await cacheRouteOnVisit(request, cache, fetchImpl, new Set());
+
+    expect(cache.entries.has(request.url)).toBe(false);
+  });
+
+  it("the fetched request carries no RSC headers, so the response can never be an RSC payload", async () => {
+    const cache = createFakeCache();
+    const request = new Request("https://example.test/time-zone-converter");
+    const fetchImpl = vi.fn().mockResolvedValue(new Response("<html></html>", { status: 200 }));
+
+    await cacheRouteOnVisit(request, cache, fetchImpl, new Set());
+
+    const fetchedRequest = fetchImpl.mock.calls[0][0] as Request;
+    expect(fetchedRequest.headers.get("rsc")).toBeNull();
+    expect(fetchedRequest.headers.get("next-router-prefetch")).toBeNull();
+    expect(fetchedRequest.url).toBe(request.url);
+  });
+
+  it("only triggers one in-flight fetch for concurrent visit reports of the same pathname", async () => {
+    const cache = createFakeCache();
+    const request = new Request("https://example.test/world-clock");
+    let resolveFetch!: (response: Response) => void;
+    const fetchImpl = vi.fn().mockReturnValue(
+      new Promise<Response>((resolve) => {
+        resolveFetch = resolve;
+      }),
+    );
+    const inFlight = new Set<string>();
+
+    const first = cacheRouteOnVisit(request, cache, fetchImpl, inFlight);
+    const second = cacheRouteOnVisit(request, cache, fetchImpl, inFlight);
+
+    resolveFetch(new Response("<html></html>", { status: 200 }));
+    await Promise.all([first, second]);
+
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("removes the pathname from the in-flight set after completion, allowing a later visit to fetch again if still uncached", async () => {
+    const cache = createFakeCache();
+    const request = new Request("https://example.test/world-clock");
+    const inFlight = new Set<string>();
+    const failingFetch = vi.fn().mockRejectedValue(new TypeError("network error"));
+
+    await cacheRouteOnVisit(request, cache, failingFetch, inFlight);
+    expect(inFlight.size).toBe(0);
+
+    const succeedingFetch = vi.fn().mockResolvedValue(new Response("<html></html>", { status: 200 }));
+    await cacheRouteOnVisit(request, cache, succeedingFetch, inFlight);
+
+    expect(succeedingFetch).toHaveBeenCalledTimes(1);
+    expect(cache.entries.has(request.url)).toBe(true);
   });
 });

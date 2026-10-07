@@ -1,13 +1,13 @@
-// Phase 9C — the unit-tested specification `public/sw.js` implements.
+// Phase 9C/9D — the unit-tested specification `public/sw.js` implements.
 // A Service Worker script runs outside Next's module graph (served as a
 // raw static file from `public/`, never bundled or type-checked), so it
 // cannot import this module directly — `public/sw.js` is a small,
 // deliberately hand-kept-in-sync plain-JS mirror of everything below:
-// the constants, the classification logic, and (Phase 9C's offline
-// cache-retrieval fix) the two caching-strategy functions, each
-// dependency-injected here (a `CacheLike`/`Fetcher` pair, not the real
-// global `caches`/`fetch`) so they're directly testable with plain fakes
-// in this repo's DOM-free Vitest environment, mirroring
+// the constants, the classification logic, the two Phase 9C caching-
+// strategy functions, and (Phase 9D) the genuine-visit route-caching
+// logic — each dependency-injected here (a `CacheLike`/`Fetcher` pair,
+// not the real global `caches`/`fetch`) so they're directly testable
+// with plain fakes in this repo's DOM-free Vitest environment, mirroring
 // `alarm-session.ts`'s/`ambient-player.ts`'s own injected-dependency
 // pattern. This file exists so the actual policy decisions are written
 // once, type-checked, and testable, rather than only ever existing
@@ -84,6 +84,49 @@ export function classifyRequest(request: ClassifiableRequest): RequestClass {
 /** Activate-time cleanup: only ever removes this app's own, now-obsolete cache versions (an `igniwatch-`-prefixed name not in `CURRENT_CACHE_NAMES`) — never a cache name it doesn't recognize as its own. */
 export function isObsoleteIgniwatchCache(cacheName: string): boolean {
   return cacheName.startsWith("igniwatch-") && !CURRENT_CACHE_NAMES.includes(cacheName);
+}
+
+/**
+ * Phase 9D — the explicit, deliberately small allow-list of core tool
+ * routes eligible for genuine-visit offline caching (see
+ * `cacheRouteOnVisit` below). Alarms/Reminders and Ambient Sounds are
+ * excluded on purpose — Ambient already has its own, separate,
+ * previously-approved cache-on-first-use story (the three MP3 paths
+ * above), and Alarm/Reminder ringing has its own well-documented,
+ * unrelated "the tab must be open" limitation that this mechanism does
+ * not change. Broadening this list is a product decision, not something
+ * this file should do unilaterally.
+ */
+export const CORE_TOOL_ROUTE_PATHS: readonly string[] = [
+  "/stopwatch",
+  "/countdown-timer",
+  "/pomodoro-timer",
+  "/world-clock",
+  "/time-zone-converter",
+];
+
+export function isCoreToolRoutePath(pathname: string): boolean {
+  return CORE_TOOL_ROUTE_PATHS.includes(pathname);
+}
+
+export const ROUTE_VISITED_MESSAGE_TYPE = "igniwatch-route-visited";
+
+export type RouteVisitedMessage = {
+  type: typeof ROUTE_VISITED_MESSAGE_TYPE;
+  pathname: string;
+};
+
+/**
+ * Validates an incoming `message` event's `data` is a genuine,
+ * well-formed route-visited report before anything downstream trusts
+ * it — never assumes the shape, since any page script (not just
+ * `route-visit-reporter.tsx`) could in principle post a message to this
+ * Service Worker.
+ */
+export function isRouteVisitedMessage(data: unknown): data is RouteVisitedMessage {
+  if (typeof data !== "object" || data === null) return false;
+  const candidate = data as { type?: unknown; pathname?: unknown };
+  return candidate.type === ROUTE_VISITED_MESSAGE_TYPE && typeof candidate.pathname === "string";
 }
 
 /**
@@ -165,5 +208,58 @@ export async function networkFirstThenCache(request: Request, cache: CacheLike, 
   } catch {
     const cached = await cache.match(request, MATCH_OPTIONS);
     return cached ?? Response.error();
+  }
+}
+
+/**
+ * Phase 9D — the fix for a genuine gap Phase 9D's own human validation
+ * found: Next.js App Router's default in-app `<Link>` navigation issues
+ * an RSC-payload fetch (`mode` other than `"navigate"`), not a top-level
+ * document request, so `networkFirstThenCache` above never gets a
+ * chance to cache the page's full HTML for a route reached that way —
+ * only a hard reload or direct URL entry did. `route-visit-reporter.tsx`
+ * reports a route the moment it has genuinely rendered (`usePathname()`
+ * only ever fires for an actually-mounted route — a merely-prefetched
+ * link never renders its destination, so prefetching can never trigger
+ * this, by construction, with no RSC-header inspection needed anywhere
+ * in this file or `public/sw.js`). This function performs the resulting
+ * fetch-and-cache: a plain `Request` the caller already constructed with
+ * no RSC headers and no `_rsc` query parameter (so the response can
+ * never be anything other than full HTML, never an RSC payload),
+ * restricted to `CORE_TOOL_ROUTE_PATHS`, skipped entirely if already
+ * cached, and guarded by `inFlightPathnames` (a Service-Worker-lifetime-
+ * only `Set`, never persisted) so repeated/concurrent visit reports for
+ * the same pathname never trigger more than one fetch at a time.
+ * Best-effort throughout: a failed fetch is never retried or surfaced,
+ * matching `ambient-player.ts`'s own swallowed-failure precedent.
+ */
+export async function cacheRouteOnVisit(
+  request: Request,
+  cache: CacheLike,
+  fetchImpl: Fetcher,
+  inFlightPathnames: Set<string>,
+): Promise<void> {
+  const pathname = new URL(request.url).pathname;
+  if (!isCoreToolRoutePath(pathname)) return;
+  if (inFlightPathnames.has(pathname)) return;
+
+  // Added synchronously, before the first `await` below — JS runs an
+  // async function to its first `await` in one synchronous step, so a
+  // second concurrent call's own `.has()` check (also synchronous, up to
+  // its own first `await`) is guaranteed to see this entry already
+  // present, closing the race a `.has()`-then-later-`.add()` ordering
+  // would otherwise leave open between two calls neither has yielded
+  // control from yet.
+  inFlightPathnames.add(pathname);
+  try {
+    const cached = await cache.match(request, MATCH_OPTIONS);
+    if (cached) return;
+
+    const response = await fetchImpl(request);
+    if (response.ok) await cache.put(request, response.clone());
+  } catch {
+    // Best-effort — no cache write, no retry, no surfaced error.
+  } finally {
+    inFlightPathnames.delete(pathname);
   }
 }

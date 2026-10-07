@@ -8,6 +8,7 @@ import { SiteHeader } from "@/components/layout/site-header";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { AlarmRuntimeHost } from "@/components/alarms/alarm-runtime-host";
 import { ServiceWorkerRegistration } from "@/components/pwa/service-worker-registration";
+import { RouteVisitReporter } from "@/components/pwa/route-visit-reporter";
 import { siteConfig } from "@/lib/site-config";
 
 const geistSans = Geist({
@@ -55,6 +56,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <ThemeProvider>
           <AlarmRuntimeHost />
           <ServiceWorkerRegistration />
+          <RouteVisitReporter />
           <SiteHeader />
           <main className="flex-1">{children}</main>
           <SiteFooter />

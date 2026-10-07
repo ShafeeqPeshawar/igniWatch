@@ -41,6 +41,38 @@ const AMBIENT_AUDIO_PATHS = [
   "/audio/ambient/breeze.mp3",
 ];
 
+// Phase 9D — the explicit, deliberately small allow-list of core tool
+// routes eligible for genuine-visit offline caching (see
+// cacheRouteOnVisit below). Alarms/Reminders and Ambient Sounds are
+// excluded on purpose, same reasoning as service-worker-policy.ts.
+const CORE_TOOL_ROUTE_PATHS = [
+  "/stopwatch",
+  "/countdown-timer",
+  "/pomodoro-timer",
+  "/world-clock",
+  "/time-zone-converter",
+];
+
+const ROUTE_VISITED_MESSAGE_TYPE = "igniwatch-route-visited";
+
+// Service-Worker-lifetime-only — never persisted — so a repeated or
+// concurrent visit report for the same pathname never triggers more
+// than one fetch at a time.
+const inFlightVisitedPathnames = new Set();
+
+function isCoreToolRoutePath(pathname) {
+  return CORE_TOOL_ROUTE_PATHS.indexOf(pathname) !== -1;
+}
+
+function isRouteVisitedMessage(data) {
+  return (
+    typeof data === "object" &&
+    data !== null &&
+    data.type === ROUTE_VISITED_MESSAGE_TYPE &&
+    typeof data.pathname === "string"
+  );
+}
+
 function isAmbientAudioPath(pathname) {
   return AMBIENT_AUDIO_PATHS.indexOf(pathname) !== -1;
 }
@@ -89,6 +121,23 @@ self.addEventListener("activate", (event) => {
       )
       .then(() => self.clients.claim()),
   );
+});
+
+// Phase 9D — a genuine in-app navigation to a core tool route (reached
+// via Next.js App Router's own default client-side <Link> transition,
+// which never issues a top-level `mode: "navigate"` request the fetch
+// handler below would otherwise cache) is reported here by
+// route-visit-reporter.tsx the moment that route has actually rendered.
+// A merely-prefetched link never renders its destination page, so
+// prefetching can never trigger this message, by construction — no
+// RSC-header inspection of any kind happens anywhere in this file.
+self.addEventListener("message", (event) => {
+  const data = event.data;
+  if (!isRouteVisitedMessage(data)) return;
+  if (!isCoreToolRoutePath(data.pathname)) return;
+
+  const request = new Request(new URL(data.pathname, self.location.origin));
+  event.waitUntil(cacheRouteOnVisit(request, SHELL_CACHE_NAME));
 });
 
 self.addEventListener("fetch", (event) => {
@@ -162,4 +211,37 @@ function networkFirstThenCache(request, cacheName) {
       })
       .catch(() => cache.match(request, MATCH_OPTIONS).then((cached) => cached || Response.error())),
   );
+}
+
+// Phase 9D — fetches and caches a core tool route's full HTML after a
+// genuine in-app visit (see the message listener above). request is
+// already a plain Request with no RSC headers and no _rsc query
+// parameter, so the response can never be anything other than full
+// HTML, never an RSC payload. Restricted to CORE_TOOL_ROUTE_PATHS,
+// skipped entirely if already cached, and guarded by
+// inFlightVisitedPathnames so repeated/concurrent visit reports for the
+// same pathname never trigger more than one fetch at a time.
+// Best-effort: a failed fetch is never retried or surfaced.
+async function cacheRouteOnVisit(request, cacheName) {
+  const pathname = new URL(request.url).pathname;
+  if (!isCoreToolRoutePath(pathname)) return;
+  if (inFlightVisitedPathnames.has(pathname)) return;
+
+  // Added synchronously, before the first await below - see
+  // service-worker-policy.ts's identical cacheRouteOnVisit for why this
+  // ordering (not adding only inside the first .then()/await) is what
+  // actually closes the race between two concurrent calls.
+  inFlightVisitedPathnames.add(pathname);
+  try {
+    const cache = await caches.open(cacheName);
+    const cached = await cache.match(request, MATCH_OPTIONS);
+    if (cached) return;
+
+    const response = await fetch(request);
+    if (response.ok) await cache.put(request, response.clone());
+  } catch {
+    // Best-effort - no cache write, no retry, no surfaced error.
+  } finally {
+    inFlightVisitedPathnames.delete(pathname);
+  }
 }
