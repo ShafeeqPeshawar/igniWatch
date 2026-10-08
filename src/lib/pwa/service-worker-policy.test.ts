@@ -29,16 +29,17 @@ import {
  * `Vary` header lists) — so these tests prove the fix actually matters,
  * not just that the code compiles.
  */
-function createFakeCache(): CacheLike & { entries: Map<string, Response> } {
+function createFakeCache(options: { rejectPut?: boolean } = {}): CacheLike & { entries: Map<string, Response> } {
   const entries = new Map<string, Response>();
   return {
     entries,
-    async match(request, options) {
+    async match(request, matchOptions) {
       const stored = entries.get(request.url);
       if (!stored) return undefined;
-      return options?.ignoreVary ? stored : undefined;
+      return matchOptions?.ignoreVary ? stored : undefined;
     },
     async put(request, response) {
+      if (options.rejectPut) throw new Error("simulated Cache.put failure");
       entries.set(request.url, response);
     },
   };
@@ -262,6 +263,114 @@ describe("cacheFirstThenStore — offline failure handling fix", () => {
     await cacheFirstThenStore(request, cache, fetchImpl);
 
     expect(cache.entries.has(request.url)).toBe(false);
+  });
+});
+
+describe("cacheFirstThenStore — Phase 9E Ambient audio Range/206 fix", () => {
+  const AUDIO_BYTES = "123456789012"; // 12 bytes, stands in for Wind's MP3 body
+
+  it("reconstructs a complete-resource 206 response (the browser's own first-load Range: bytes=0- request) into a cacheable 200", async () => {
+    const cache = createFakeCache();
+    const request = new Request("https://example.test/audio/ambient/wind.mp3", { headers: { Range: "bytes=0-" } });
+    const response = new Response(AUDIO_BYTES, {
+      status: 206,
+      headers: { "Content-Type": "audio/mpeg", "Content-Range": "bytes 0-11/12", "Content-Length": "12" },
+    });
+    const fetchImpl = vi.fn().mockResolvedValue(response);
+
+    const result = await cacheFirstThenStore(request, cache, fetchImpl);
+
+    // The live response handed back to the <audio> element is completely untouched.
+    expect(result.status).toBe(206);
+    expect(result.headers.get("content-range")).toBe("bytes 0-11/12");
+    await expect(result.text()).resolves.toBe(AUDIO_BYTES);
+
+    // The stored cache entry is a genuine, correctly-shaped 200 — not a 206.
+    const stored = cache.entries.get(request.url);
+    expect(stored).toBeDefined();
+    expect(stored?.status).toBe(200);
+    expect(stored?.headers.get("content-range")).toBeNull();
+    expect(stored?.headers.get("content-type")).toBe("audio/mpeg");
+    await expect(stored!.text()).resolves.toBe(AUDIO_BYTES);
+  });
+
+  it("does not cache a genuine partial 206 response (e.g. a Safari-style probe range)", async () => {
+    const cache = createFakeCache();
+    const request = new Request("https://example.test/audio/ambient/wind.mp3");
+    const response = new Response("12", {
+      status: 206,
+      headers: { "Content-Type": "audio/mpeg", "Content-Range": "bytes 0-1/12" },
+    });
+    const fetchImpl = vi.fn().mockResolvedValue(response);
+
+    const result = await cacheFirstThenStore(request, cache, fetchImpl);
+
+    expect(cache.entries.has(request.url)).toBe(false);
+    expect(result.status).toBe(206);
+    await expect(result.text()).resolves.toBe("12");
+  });
+
+  it.each([
+    ["missing Content-Range", undefined],
+    ["unsatisfiable-range form", "bytes */12"],
+    ["non-numeric", "bytes a-b/12"],
+    ["end beyond total", "bytes 0-99/12"],
+  ])("does not cache a 206 response with a malformed or ambiguous Content-Range (%s)", async (_label, contentRange) => {
+    const cache = createFakeCache();
+    const request = new Request("https://example.test/audio/ambient/breeze.mp3");
+    const headers: Record<string, string> = { "Content-Type": "audio/mpeg" };
+    if (contentRange) headers["Content-Range"] = contentRange;
+    const response = new Response(AUDIO_BYTES, { status: 206, headers });
+    const fetchImpl = vi.fn().mockResolvedValue(response);
+
+    await cacheFirstThenStore(request, cache, fetchImpl);
+
+    expect(cache.entries.has(request.url)).toBe(false);
+  });
+
+  it("a cache write failure never affects the response returned for playback", async () => {
+    const cache = createFakeCache({ rejectPut: true });
+    const request = new Request("https://example.test/audio/ambient/wind.mp3");
+    const response = new Response(AUDIO_BYTES, {
+      status: 206,
+      headers: { "Content-Range": "bytes 0-11/12" },
+    });
+    const fetchImpl = vi.fn().mockResolvedValue(response);
+
+    const result = await cacheFirstThenStore(request, cache, fetchImpl);
+
+    expect(result.status).toBe(206);
+    await expect(result.text()).resolves.toBe(AUDIO_BYTES);
+    expect(cache.entries.has(request.url)).toBe(false);
+  });
+
+  it("serves the cached complete response offline (network fails) even though the new request also carries Range: bytes=0-", async () => {
+    const cache = createFakeCache();
+    const cacheKey = new Request("https://example.test/audio/ambient/wind.mp3");
+    const cachedEntity = new Response(AUDIO_BYTES, { status: 200, headers: { "Content-Type": "audio/mpeg" } });
+    await cache.put(cacheKey, cachedEntity);
+
+    const offlineRequest = new Request("https://example.test/audio/ambient/wind.mp3", { headers: { Range: "bytes=0-" } });
+    const fetchImpl = vi.fn().mockRejectedValue(new TypeError("offline"));
+
+    const result = await cacheFirstThenStore(offlineRequest, cache, fetchImpl);
+
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(result.status).toBe(200);
+    await expect(result.text()).resolves.toBe(AUDIO_BYTES);
+  });
+
+  it("still caches a plain 200 shell-static asset exactly as before (no regression from the 206 handling)", async () => {
+    const cache = createFakeCache();
+    const request = new Request("https://example.test/_next/static/chunks/abc123.js");
+    const response = new Response("console.log(1)", { status: 200, headers: { "Content-Type": "text/javascript" } });
+    const fetchImpl = vi.fn().mockResolvedValue(response);
+
+    await cacheFirstThenStore(request, cache, fetchImpl);
+
+    const stored = cache.entries.get(request.url);
+    expect(stored?.status).toBe(200);
+    await expect(stored!.text()).resolves.toBe("console.log(1)");
   });
 });
 

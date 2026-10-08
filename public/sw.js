@@ -174,22 +174,96 @@ self.addEventListener("fetch", (event) => {
 // implementation of both functions below.
 const MATCH_OPTIONS = { ignoreVary: true };
 
+// Phase 9E — recognizes exactly one shape: a Content-Range header of the
+// form "bytes <start>-<end>/<total>" where the range IS the entire
+// resource (start === 0 && end === total - 1). This is the shape a
+// browser's own <audio>/<video> element routinely produces on its very
+// first, never-before-cached request — it asks for Range: bytes=0- before
+// it knows the resource's length, and the server dutifully answers 206
+// even though every byte of the file is actually present (confirmed by
+// direct inspection of a real request for this app's own Ambient audio:
+// Content-Range: bytes 0-2887679/2887680 for a 2887680-byte file).
+// Deliberately conservative: a genuine partial chunk (for example,
+// Safari's well-documented small probe range before it commits to a real
+// request) or any malformed/ambiguous header (missing, non-numeric, or
+// the unsatisfiable-range form "bytes */<total>") returns false, never a
+// guess. See service-worker-policy.ts's identical, tested implementation.
+function isCompleteContentRange(headerValue) {
+  if (!headerValue) return false;
+  const match = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(headerValue.trim());
+  if (!match) return false;
+  const start = Number(match[1]);
+  const end = Number(match[2]);
+  const total = Number(match[3]);
+  if (total <= 0 || end >= total || start > end) return false;
+  return start === 0 && end === total - 1;
+}
+
+// Rebuilds a 206 response already known (via isCompleteContentRange) to
+// contain the complete resource into a genuine, Cache-Storage-storable
+// 200 — the Cache API rejects put()ing a 206 outright (it cannot
+// represent a complete resource), which is the root cause of
+// igniwatch-ambient-v1 staying empty despite Ambient audio playing
+// successfully. Content-Range is meaningless on a full-resource response
+// and is dropped; every other header (notably Content-Type and the
+// already-correct full-body Content-Length) is preserved unchanged.
+// Takes the response's body directly as the new response's body (a plain
+// pass-through stream, never buffered or sliced) — the caller passes a
+// .clone(), never the original, so the real response handed back to the
+// <audio> element is never touched by this.
+function reconstructCompleteResponse(response) {
+  const headers = new Headers(response.headers);
+  headers.delete("content-range");
+  return new Response(response.body, { status: 200, statusText: "OK", headers });
+}
+
+// Decides what, if anything, should be written to the cache for a given
+// network response — null means "don't cache this." A plain response.ok
+// (200-299) response that isn't 206 is cached exactly as before
+// (unchanged from pre-Phase-9E behavior). A 206 is cached only when
+// isCompleteContentRange proves it already contains the entire resource,
+// reconstructed via reconstructCompleteResponse; a genuine partial chunk
+// or a malformed/ambiguous Content-Range is deliberately left uncached
+// rather than guessed at. Every branch clones before reading, so the
+// original response this was given is always left fully intact for the
+// caller to return.
+function toCacheableResponse(response) {
+  if (response.status === 206) {
+    if (!isCompleteContentRange(response.headers.get("content-range"))) return null;
+    return reconstructCompleteResponse(response.clone());
+  }
+  return response.ok ? response.clone() : null;
+}
+
 // Ambient audio (cache on first use) and shell-static assets (icons,
 // manifest, and Next's own hashed /_next/static/ output) both use this
 // same strategy: serve from cache if present, otherwise fetch from the
-// network and store a copy of a successful response for next time. If
+// network and store a copy of a successful response for next time (via
+// toCacheableResponse, above — Phase 9E's fix for the browser's own
+// native Range: bytes=0- first-load request against Ambient's MP3s,
+// which previously left igniwatch-ambient-v1 permanently empty). If
 // there is no cached entry and the network fetch itself fails (offline,
 // first-ever request for this resource), this resolves to
 // Response.error() rather than leaving the returned promise as an
-// unhandled rejection.
+// unhandled rejection. A cache.put() failure (whatever its cause) is
+// caught and ignored right here — it must never turn a perfectly good
+// network response into Response.error() for the caller, which is
+// exactly what playback depends on.
 function cacheFirstThenStore(request, cacheName) {
   return caches.open(cacheName).then((cache) =>
     cache.match(request, MATCH_OPTIONS).then((cached) => {
       if (cached) return cached;
       return fetch(request)
         .then((response) => {
-          if (response.ok) cache.put(request, response.clone());
-          return response;
+          const cacheable = toCacheableResponse(response);
+          if (!cacheable) return response;
+          return cache
+            .put(request, cacheable)
+            .catch(() => {
+              // Best-effort — a cache write failure must never affect
+              // what's returned to the caller.
+            })
+            .then(() => response);
         })
         .catch(() => Response.error());
     }),
