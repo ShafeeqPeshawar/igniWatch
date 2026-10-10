@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { useServiceWorkerUpdate } from "@/hooks/use-service-worker-update";
+import { UpdateBanner } from "./update-banner";
 
 /**
  * Phase 9C — registers igniWatch's single first-party Service Worker
@@ -20,14 +22,36 @@ import { useEffect } from "react";
  *
  * Registration only: no Notification permission requested, no Push
  * subscription created, no Background Sync registered.
+ *
+ * Phase 9F adds update-lifecycle detection on top of the unchanged
+ * registration call: once `register()` resolves, the resulting
+ * `ServiceWorkerRegistration` is handed to `useServiceWorkerUpdate` (all
+ * decision logic lives in `lib/pwa/service-worker-update.ts`, unit-tested
+ * there), and `UpdateBanner` renders only while that hook reports
+ * anything other than `"none"`. No `skipWaiting()` call exists anywhere
+ * in this file or in `public/sw.js`'s `install`/`activate` handlers —
+ * activation is exclusively message-triggered, from the banner's own
+ * explicit "Reload"/"Refresh" click.
  */
 export function ServiceWorkerRegistration() {
+  const [registration, setRegistration] = useState<ServiceWorkerRegistration | null>(null);
+
   useEffect(() => {
     if (process.env.NODE_ENV !== "production") return;
     if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
 
-    navigator.serviceWorker.register("/sw.js");
+    let cancelled = false;
+    navigator.serviceWorker.register("/sw.js").then((reg) => {
+      if (!cancelled) setRegistration(reg);
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  return null;
+  const { status, activate } = useServiceWorkerUpdate(registration);
+
+  if (status === "none") return null;
+  return <UpdateBanner status={status} onActivate={activate} />;
 }

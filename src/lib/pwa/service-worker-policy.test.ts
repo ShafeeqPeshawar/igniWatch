@@ -4,9 +4,11 @@ import {
   AMBIENT_CACHE_NAME,
   CORE_TOOL_ROUTE_PATHS,
   CURRENT_CACHE_NAMES,
+  OFFLINE_FALLBACK_PATH,
   ROUTE_VISITED_MESSAGE_TYPE,
   SHELL_CACHE_NAME,
   SHELL_PRECACHE_PATHS,
+  SKIP_WAITING_MESSAGE_TYPE,
   cacheFirstThenStore,
   cacheRouteOnVisit,
   classifyRequest,
@@ -15,6 +17,7 @@ import {
   isObsoleteIgniwatchCache,
   isRouteVisitedMessage,
   isShellStaticAssetPath,
+  isSkipWaitingMessage,
   networkFirstThenCache,
   type CacheLike,
   type ClassifiableRequest,
@@ -79,6 +82,7 @@ describe("SHELL_PRECACHE_PATHS", () => {
       "/icons/icon-192.png",
       "/icons/icon-512.png",
       "/icons/icon-maskable-512.png",
+      "/offline.html",
     ]);
   });
 
@@ -215,6 +219,59 @@ describe("networkFirstThenCache — offline cache-retrieval fix", () => {
     const result = await networkFirstThenCache(request, cache, fetchImpl);
 
     expect(result).toBeInstanceOf(Response);
+    expect(result.type).toBe("error");
+  });
+});
+
+describe("networkFirstThenCache — Phase 9F cache-write failure and offline fallback", () => {
+  it("a cache write failure never prevents a valid network response from reaching the caller", async () => {
+    const cache = createFakeCache({ rejectPut: true });
+    const request = new Request("https://example.test/stopwatch");
+    const response = new Response("<html>Stopwatch</html>", { status: 200 });
+    const fetchImpl = vi.fn().mockResolvedValue(response);
+
+    const result = await networkFirstThenCache(request, cache, fetchImpl);
+
+    expect(result.status).toBe(200);
+    await expect(result.text()).resolves.toBe("<html>Stopwatch</html>");
+    expect(cache.entries.has(request.url)).toBe(false);
+  });
+
+  it("serves the precached offline fallback for an uncached route when offline", async () => {
+    const cache = createFakeCache();
+    const fallbackRequest = new Request(`https://example.test${OFFLINE_FALLBACK_PATH}`);
+    await cache.put(fallbackRequest, new Response("<html>Offline</html>", { status: 200 }));
+
+    const request = new Request("https://example.test/never-visited");
+    const fetchImpl = vi.fn().mockRejectedValue(new TypeError("offline"));
+
+    const result = await networkFirstThenCache(request, cache, fetchImpl);
+
+    expect(result.status).toBe(200);
+    await expect(result.text()).resolves.toBe("<html>Offline</html>");
+  });
+
+  it("never shadows a genuinely cached tool page with the offline fallback", async () => {
+    const cache = createFakeCache();
+    const fallbackRequest = new Request(`https://example.test${OFFLINE_FALLBACK_PATH}`);
+    await cache.put(fallbackRequest, new Response("<html>Offline</html>", { status: 200 }));
+    const toolRequest = new Request("https://example.test/stopwatch");
+    await cache.put(toolRequest, new Response("<html>Stopwatch (cached)</html>", { status: 200 }));
+
+    const fetchImpl = vi.fn().mockRejectedValue(new TypeError("offline"));
+
+    const result = await networkFirstThenCache(toolRequest, cache, fetchImpl);
+
+    await expect(result.text()).resolves.toBe("<html>Stopwatch (cached)</html>");
+  });
+
+  it("resolves to a clean error response when offline, uncached, and the fallback page itself isn't cached either", async () => {
+    const cache = createFakeCache();
+    const request = new Request("https://example.test/never-visited");
+    const fetchImpl = vi.fn().mockRejectedValue(new TypeError("offline"));
+
+    const result = await networkFirstThenCache(request, cache, fetchImpl);
+
     expect(result.type).toBe("error");
   });
 });
@@ -420,6 +477,24 @@ describe("isRouteVisitedMessage", () => {
     expect(isRouteVisitedMessage({ type: ROUTE_VISITED_MESSAGE_TYPE })).toBe(false);
     expect(isRouteVisitedMessage({ type: ROUTE_VISITED_MESSAGE_TYPE, pathname: 42 })).toBe(false);
     expect(isRouteVisitedMessage({ type: ROUTE_VISITED_MESSAGE_TYPE, pathname: null })).toBe(false);
+  });
+});
+
+describe("isSkipWaitingMessage — Phase 9F update activation", () => {
+  it("accepts a well-formed message", () => {
+    expect(isSkipWaitingMessage({ type: SKIP_WAITING_MESSAGE_TYPE })).toBe(true);
+  });
+
+  it("rejects null, undefined, and non-object data", () => {
+    expect(isSkipWaitingMessage(null)).toBe(false);
+    expect(isSkipWaitingMessage(undefined)).toBe(false);
+    expect(isSkipWaitingMessage("a string")).toBe(false);
+    expect(isSkipWaitingMessage(42)).toBe(false);
+  });
+
+  it("rejects a message with the wrong type value, including a genuine route-visited message", () => {
+    expect(isSkipWaitingMessage({ type: "something-else" })).toBe(false);
+    expect(isSkipWaitingMessage({ type: ROUTE_VISITED_MESSAGE_TYPE, pathname: "/stopwatch" })).toBe(false);
   });
 });
 

@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>You're offline · igniWatch</title>
+<script>
+  // Mirrors components/theme/theme-script.tsx's own no-flash logic
+  // exactly (same storage key, same fallback to prefers-color-scheme) so
+  // this standalone page — served directly by the Service Worker, never
+  // rendered by Next itself — still matches the theme the user already
+  // chose, with no flash of the wrong one.
+  (function () {
+    try {
+      var stored = localStorage.getItem("igniwatch-theme");
+      var theme =
+        stored === "light" || stored === "dark"
+          ? stored
+          : window.matchMedia("(prefers-color-scheme: dark)").matches
+            ? "dark"
+            : "light";
+      document.documentElement.classList.toggle("dark", theme === "dark");
+    } catch (e) {}
+  })();
+</script>
+<style>
+  /* The same igniWatch design tokens as src/app/globals.css (light on
+     :root, dark on .dark) — duplicated here deliberately, since this
+     static file is served directly by the Service Worker outside
+     Next's build pipeline and can't import globals.css. */
+  :root {
+    --background: #faf9f7;
+    --surface: #ffffff;
+    --foreground: #1c1b1a;
+    --foreground-muted: #6b6862;
+    --border: #e7e4df;
+    --accent: #e2622b;
+    --accent-solid: #b84e1c;
+    --accent-solid-hover: #9c4118;
+    --ring: #e2622b;
+  }
+
+  html.dark {
+    --background: #131211;
+    --surface: #1c1a17;
+    --foreground: #f3f1ec;
+    --foreground-muted: #a8a39a;
+    --border: #322f2a;
+    --accent: #f0793d;
+    --accent-solid: #b84e1c;
+    --accent-solid-hover: #cf5c22;
+    --ring: #f0793d;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+    background: var(--background);
+    color: var(--foreground);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+
+  main {
+    width: 100%;
+    max-width: 28rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 1.25rem;
+    padding: 2rem;
+    text-align: center;
+  }
+
+  .mark {
+    font-weight: 600;
+    font-size: 0.9375rem;
+    color: var(--accent);
+    margin-bottom: 1.5rem;
+  }
+
+  h1 {
+    font-size: 1.5rem;
+    line-height: 1.25;
+    margin: 0 0 0.75rem;
+    color: var(--foreground);
+  }
+
+  p {
+    color: var(--foreground-muted);
+    line-height: 1.5;
+    margin: 0 0 1.5rem;
+  }
+
+  button {
+    font: inherit;
+    font-weight: 500;
+    font-size: 0.9375rem;
+    color: #ffffff;
+    background: var(--accent-solid);
+    border: none;
+    border-radius: 0.75rem;
+    padding: 0.625rem 1.5rem;
+    cursor: pointer;
+  }
+
+  button:hover {
+    background: var(--accent-solid-hover);
+  }
+
+  button:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  .tools {
+    margin-top: 1.75rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--border);
+    text-align: left;
+  }
+
+  .tools p {
+    margin: 0 0 0.75rem;
+    font-size: 0.875rem;
+  }
+
+  .tools ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .tools a {
+    display: inline-block;
+    color: var(--foreground);
+    background: var(--background);
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    padding: 0.375rem 0.75rem;
+    font-size: 0.875rem;
+    text-decoration: none;
+  }
+
+  .tools a:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .tools a:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      transition-duration: 0.01ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+  <main>
+    <div class="mark">igniWatch</div>
+    <h1>You're offline</h1>
+    <p>This page hasn't been saved for offline use, so it can't load right now. Tools you've already visited may still work without a connection.</p>
+    <button type="button" onclick="location.reload()">Try again</button>
+    <div class="tools">
+      <p>Tools that may still be available offline:</p>
+      <ul>
+        <li><a href="/stopwatch">Stopwatch</a></li>
+        <li><a href="/countdown-timer">Countdown Timer</a></li>
+        <li><a href="/pomodoro-timer">Pomodoro</a></li>
+        <li><a href="/world-clock">World Clock</a></li>
+        <li><a href="/time-zone-converter">Time Zone Converter</a></li>
+      </ul>
+    </div>
+  </main>
+</body>
+</html>

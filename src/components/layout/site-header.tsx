@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Container } from "@/components/ui/container";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
+import { OfflineIndicator } from "@/components/pwa/offline-indicator";
 import { MobileNav } from "./mobile-nav";
 import { primaryNav, siteConfig } from "@/lib/site-config";
 
@@ -29,6 +30,7 @@ export function SiteHeader() {
           </nav>
 
           <div className="flex items-center gap-2">
+            <OfflineIndicator />
             <ThemeToggle />
             <MobileNav />
           </div>

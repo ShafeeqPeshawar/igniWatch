@@ -38,7 +38,21 @@ export const SHELL_PRECACHE_PATHS: readonly string[] = [
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/icons/icon-maskable-512.png",
+  "/offline.html",
 ];
+
+/**
+ * Phase 9F — the plain, static (not Next-rendered) branded fallback page
+ * `networkFirstThenCache` serves for a navigation that is both offline
+ * (the network fetch failed) and uncached (no entry exists for the exact
+ * requested URL — a route never visited while online). Precached at
+ * install time via `SHELL_PRECACHE_PATHS` above, exactly like the other
+ * stable-URL shell assets, so it's always available the moment it's
+ * first needed; never served in place of a genuinely cached tool page,
+ * since `networkFirstThenCache` only reaches it after its own
+ * exact-URL `cache.match()` has already come up empty.
+ */
+export const OFFLINE_FALLBACK_PATH = "/offline.html";
 
 /** The frozen Phase 9A decision: cache on first use, never precached at install time. */
 export const AMBIENT_AUDIO_PATHS: readonly string[] = [
@@ -127,6 +141,34 @@ export function isRouteVisitedMessage(data: unknown): data is RouteVisitedMessag
   if (typeof data !== "object" || data === null) return false;
   const candidate = data as { type?: unknown; pathname?: unknown };
   return candidate.type === ROUTE_VISITED_MESSAGE_TYPE && typeof candidate.pathname === "string";
+}
+
+/**
+ * Phase 9F — the message `lib/pwa/service-worker-update.ts`'s
+ * `ServiceWorkerUpdateController` posts to a *waiting* Service Worker,
+ * and the only thing anywhere in this codebase that ever triggers
+ * `self.skipWaiting()`. Sent exclusively from `activate()`, which is
+ * itself only ever called by an explicit user click on `UpdateBanner`'s
+ * "Reload"/"Refresh" button — never automatically, never on a timer.
+ * `install`/`activate` below call `skipWaiting()` nowhere; activation
+ * stays exclusively message-triggered, which is what keeps the already-
+ * approved "never a forced/automatic reload while a timer/Alarm/Ambient
+ * session may be active" guarantee true by construction.
+ */
+export const SKIP_WAITING_MESSAGE_TYPE = "igniwatch-skip-waiting";
+
+export type SkipWaitingMessage = { type: typeof SKIP_WAITING_MESSAGE_TYPE };
+
+/**
+ * Validates an incoming `message` event's `data` before anything
+ * downstream acts on it — the same defensive stance as
+ * `isRouteVisitedMessage`, since any page script could in principle post
+ * a message to this Service Worker.
+ */
+export function isSkipWaitingMessage(data: unknown): data is SkipWaitingMessage {
+  if (typeof data !== "object" || data === null) return false;
+  const candidate = data as { type?: unknown };
+  return candidate.type === SKIP_WAITING_MESSAGE_TYPE;
 }
 
 /**
@@ -279,19 +321,35 @@ export async function cacheFirstThenStore(request: Request, cache: CacheLike, fe
  * Navigations: always prefer a fresh network response (and refresh the
  * cached copy on success) so a previously-cached page never masks a real
  * deploy; only fall back to the cached response for this exact URL if
- * the network request itself fails (offline). Falls back to
- * `Response.error()` if there is no cached entry either (a route never
- * visited while online) — an intentionally unhelpful but clean result,
- * never a fabricated offline page and never unrelated cached content.
+ * the network request itself fails (offline). If there's no cached entry
+ * for this exact URL either (a route never visited while online), Phase
+ * 9F serves the precached, branded `OFFLINE_FALLBACK_PATH` page instead
+ * of resolving to `Response.error()` — the branded fallback is only ever
+ * reached *after* the exact-URL lookup above has already come up empty,
+ * so a genuinely cached tool page is never shadowed by it. Falls all the
+ * way through to `Response.error()` only if the fallback page itself
+ * somehow isn't cached either (precache install failed) — still a clean,
+ * controlled result, never a fabricated success.
  */
 export async function networkFirstThenCache(request: Request, cache: CacheLike, fetchImpl: Fetcher): Promise<Response> {
   try {
     const response = await fetchImpl(request);
-    if (response.ok) await cache.put(request, response.clone());
+    if (response.ok) {
+      try {
+        await cache.put(request, response.clone());
+      } catch {
+        // Best-effort — a cache write failure must never prevent a valid
+        // network response from reaching the caller, mirroring Phase
+        // 9E's identical fix in cacheFirstThenStore.
+      }
+    }
     return response;
   } catch {
     const cached = await cache.match(request, MATCH_OPTIONS);
-    return cached ?? Response.error();
+    if (cached) return cached;
+
+    const fallback = await cache.match(new Request(new URL(OFFLINE_FALLBACK_PATH, request.url)), MATCH_OPTIONS);
+    return fallback ?? Response.error();
   }
 }
 

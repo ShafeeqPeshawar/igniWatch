@@ -33,7 +33,16 @@ const SHELL_PRECACHE_PATHS = [
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/icons/icon-maskable-512.png",
+  "/offline.html",
 ];
+
+// Phase 9F — the plain, static (not Next-rendered) branded fallback page
+// networkFirstThenCache serves for a navigation that is both offline and
+// uncached. Precached at install time above, like every other stable-URL
+// shell asset; never served in place of a genuinely cached tool page,
+// since networkFirstThenCache only reaches it after its own exact-URL
+// cache.match() has already come up empty.
+const OFFLINE_FALLBACK_PATH = "/offline.html";
 
 const AMBIENT_AUDIO_PATHS = [
   "/audio/ambient/rain.mp3",
@@ -55,6 +64,14 @@ const CORE_TOOL_ROUTE_PATHS = [
 
 const ROUTE_VISITED_MESSAGE_TYPE = "igniwatch-route-visited";
 
+// Phase 9F — the message a waiting Service Worker accepts to activate
+// itself. The only thing anywhere in this file that ever calls
+// self.skipWaiting() — sent exclusively by lib/pwa/service-worker-update.ts's
+// controller, itself only ever invoked from an explicit user click on
+// UpdateBanner's "Reload"/"Refresh" button. install/activate below call
+// skipWaiting() nowhere; activation stays exclusively message-triggered.
+const SKIP_WAITING_MESSAGE_TYPE = "igniwatch-skip-waiting";
+
 // Service-Worker-lifetime-only — never persisted — so a repeated or
 // concurrent visit report for the same pathname never triggers more
 // than one fetch at a time.
@@ -71,6 +88,10 @@ function isRouteVisitedMessage(data) {
     data.type === ROUTE_VISITED_MESSAGE_TYPE &&
     typeof data.pathname === "string"
   );
+}
+
+function isSkipWaitingMessage(data) {
+  return typeof data === "object" && data !== null && data.type === SKIP_WAITING_MESSAGE_TYPE;
 }
 
 function isAmbientAudioPath(pathname) {
@@ -131,8 +152,27 @@ self.addEventListener("activate", (event) => {
 // A merely-prefetched link never renders its destination page, so
 // prefetching can never trigger this message, by construction — no
 // RSC-header inspection of any kind happens anywhere in this file.
+//
+// Phase 9F — the same listener also accepts a SKIP_WAITING message (see
+// SKIP_WAITING_MESSAGE_TYPE above), the only thing that ever calls
+// self.skipWaiting() anywhere in this file — sent exclusively from an
+// explicit "Reload"/"Refresh" click, never automatically. No further
+// identity check is needed (an earlier `self.registration.waiting ===
+// self` guard was removed as a genuine bug: self is this script's own
+// ServiceWorkerGlobalScope, never the same object as the ServiceWorker
+// handle registration.waiting exposes, so that comparison was always
+// false and silently prevented skipWaiting() from ever running).
+// registration.waiting.postMessage() already only ever reaches the
+// specific worker instance that's actually waiting, so receiving this
+// message at all is itself sufficient.
 self.addEventListener("message", (event) => {
   const data = event.data;
+
+  if (isSkipWaitingMessage(data)) {
+    self.skipWaiting();
+    return;
+  }
+
   if (!isRouteVisitedMessage(data)) return;
   if (!isCoreToolRoutePath(data.pathname)) return;
 
@@ -273,17 +313,36 @@ function cacheFirstThenStore(request, cacheName) {
 // Navigations: always prefer a fresh network response (and refresh the
 // cached copy on success) so a previously-cached page never masks a real
 // deploy; only fall back to the cached response for this exact URL if the
-// network request itself fails (offline). Falls back to Response.error()
-// if there is no cached entry either (a route never visited while
-// online).
+// network request itself fails (offline). Phase 9F: if there's no cached
+// entry for this exact URL either (a route never visited while online),
+// serves the precached, branded OFFLINE_FALLBACK_PATH page instead of
+// resolving to Response.error() — only ever reached after the exact-URL
+// lookup has already come up empty, so a genuinely cached tool page is
+// never shadowed by it. A cache.put() failure is now caught right here
+// (previously fire-and-forget and unguarded in this file) — it must
+// never prevent a valid network response from reaching the caller,
+// mirroring Phase 9E's identical fix in cacheFirstThenStore.
 function networkFirstThenCache(request, cacheName) {
   return caches.open(cacheName).then((cache) =>
     fetch(request)
       .then((response) => {
-        if (response.ok) cache.put(request, response.clone());
-        return response;
+        if (!response.ok) return response;
+        return cache
+          .put(request, response.clone())
+          .catch(() => {
+            // Best-effort — a cache write failure must never prevent a
+            // valid network response from reaching the caller.
+          })
+          .then(() => response);
       })
-      .catch(() => cache.match(request, MATCH_OPTIONS).then((cached) => cached || Response.error())),
+      .catch(() =>
+        cache.match(request, MATCH_OPTIONS).then((cached) => {
+          if (cached) return cached;
+          return cache
+            .match(new Request(new URL(OFFLINE_FALLBACK_PATH, request.url)), MATCH_OPTIONS)
+            .then((fallback) => fallback || Response.error());
+        }),
+      ),
   );
 }
 
