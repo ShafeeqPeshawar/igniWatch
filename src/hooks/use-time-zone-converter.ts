@@ -1,47 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import {
-  addTarget,
-  moveTargetDown,
-  moveTargetUp,
-  removeTarget,
-  resolveInitialTargets,
-  serializeTargets,
-  type AddTargetResult,
-  type ConverterTarget,
-} from "@/lib/timezone/converter-target";
-import {
-  LOCAL_SOURCE,
-  createCitySource,
-  resolveStoredSource,
-  serializeSource,
-  type ConverterSource,
-} from "@/lib/timezone/converter-source";
+import { useCallback, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { addTarget, moveTargetDown, moveTargetUp, removeTarget, type AddTargetResult } from "@/lib/timezone/converter-target";
+import { createCitySource, LOCAL_SOURCE } from "@/lib/timezone/converter-source";
 import { resolveWallTime, type WallTimeResolution } from "@/lib/timezone/wall-time";
 import { addCalendarDays, calendarDateInZone, defaultWallTime, type CalendarDate } from "@/lib/timezone/default-wall-time";
 import { resolveLocalTimeZone } from "@/lib/timezone/resolve-local-timezone";
-import { resolveStoredHourFormat, type HourFormat } from "@/lib/timezone/timezone-format";
-import { safeGetItem, safeSetItem } from "@/lib/storage/local-storage";
+import type { HourFormat } from "@/lib/timezone/timezone-format";
+import {
+  converterHourFormatStore,
+  converterSourceStore,
+  converterTargetsStore,
+  DEFAULT_DATE_TIME_INPUT,
+  generateConverterTargetId,
+  resolveSourceZone,
+} from "@/lib/timezone/converter-initial-state";
 import type { CityEntry } from "@/lib/timezone/city-directory";
-
-const SOURCE_STORAGE_KEY = "igniwatch-converter-source";
-const TARGETS_STORAGE_KEY = "igniwatch-converter-targets";
-// Deliberately the same key World Clock already uses — one sitewide
-// 12/24-hour preference, not a second converter-specific one. See
-// docs/ARCHITECTURE.md.
-const HOUR_FORMAT_STORAGE_KEY = "igniwatch-world-clock-hour-format";
-
-function generateId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
-  }
-  return `id-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-}
-
-function resolveSourceZone(source: ConverterSource, localTimeZone: string): string {
-  return source.kind === "local" ? localTimeZone : source.timeZone;
-}
 
 function pad2(value: number): string {
   return String(value).padStart(2, "0");
@@ -58,14 +32,6 @@ function parseIsoDate(iso: string): CalendarDate | null {
 }
 
 type DateTimeInput = { dateIso: string; hour: number | null; minute: number | null };
-
-function readInitialSource(): ConverterSource {
-  return resolveStoredSource(safeGetItem(SOURCE_STORAGE_KEY));
-}
-
-function readInitialHourFormat(): HourFormat {
-  return resolveStoredHourFormat(safeGetItem(HOUR_FORMAT_STORAGE_KEY));
-}
 
 function computeDefaultDateTimeInput(zone: string): DateTimeInput {
   const parts = defaultWallTime(zone, Date.now());
@@ -84,52 +50,77 @@ function computeDefaultDateTimeInput(zone: string): DateTimeInput {
  * user-chosen instant, not "now." Date/time input is intentionally never
  * persisted (see docs/ARCHITECTURE.md) — only source, targets, and hour
  * format survive a reload.
+ *
+ * **Phase 9G-A hydration fix.** `source`/`targets`/`hourFormat` previously
+ * read `localStorage`/the browser's zone directly inside plain `useState`
+ * lazy initializers — safe on the client alone, but this is a statically
+ * generated route, so that initializer also ran once, server-side, at
+ * build time (with no real `localStorage` and whatever zone the build
+ * happened to run in), frozen into the static HTML forever. Confirmed by
+ * human browser testing to produce a real, reproducible hydration
+ * failure, both with and without a saved preference. All three now read
+ * through `lib/timezone/converter-initial-state.ts`'s `useSyncExternalStore`
+ * stores — the same deterministic-server-snapshot architecture
+ * `use-world-clock.ts`'s own `locations`/`hourFormat` already use (Phase
+ * 6D4.1) — so the server and the client's first/hydrating render agree
+ * by construction. `dateTimeInput` has no persisted preference to
+ * restore (it's deliberately never persisted) but has the identical
+ * `Date.now()`-at-build-time problem; it uses the simpler deterministic-
+ * default-then-restore pattern `ThemeProvider`/`use-completion-sound.ts`
+ * already established, with `useLayoutEffect` (not `useEffect`) so the
+ * real current-moment value is applied before the browser paints the
+ * placeholder, avoiding a visible flash.
  */
 export function useTimeZoneConverter() {
   const localTimeZone = resolveLocalTimeZone();
 
-  const [source, setSourceState] = useState<ConverterSource>(readInitialSource);
-  const [targets, setTargets] = useState<ConverterTarget[]>(() =>
-    resolveInitialTargets(
-      safeGetItem(TARGETS_STORAGE_KEY),
-      resolveSourceZone(readInitialSource(), resolveLocalTimeZone()),
-      generateId,
-    ),
+  const source = useSyncExternalStore(
+    converterSourceStore.subscribe,
+    converterSourceStore.getSnapshot,
+    converterSourceStore.getServerSnapshot,
   );
-  const [hourFormat, setHourFormatState] = useState<HourFormat>(readInitialHourFormat);
-  const [dateTimeInput, setDateTimeInput] = useState<DateTimeInput>(() =>
-    computeDefaultDateTimeInput(resolveSourceZone(readInitialSource(), resolveLocalTimeZone())),
+  const targets = useSyncExternalStore(
+    converterTargetsStore.subscribe,
+    converterTargetsStore.getSnapshot,
+    converterTargetsStore.getServerSnapshot,
   );
+  const hourFormat = useSyncExternalStore(
+    converterHourFormatStore.subscribe,
+    converterHourFormatStore.getSnapshot,
+    converterHourFormatStore.getServerSnapshot,
+  );
+  const [dateTimeInput, setDateTimeInput] = useState<DateTimeInput>(DEFAULT_DATE_TIME_INPUT);
   const [ambiguityChoiceIndex, setAmbiguityChoiceIndex] = useState<number | null>(null);
   const [announcement, setAnnouncement] = useState("");
 
   const resolvedSourceZone = resolveSourceZone(source, localTimeZone);
 
-  useEffect(() => {
-    safeSetItem(SOURCE_STORAGE_KEY, serializeSource(source));
-  }, [source]);
-
-  useEffect(() => {
-    safeSetItem(TARGETS_STORAGE_KEY, serializeTargets(targets));
-  }, [targets]);
-
-  useEffect(() => {
-    safeSetItem(HOUR_FORMAT_STORAGE_KEY, hourFormat);
-  }, [hourFormat]);
+  // Runs once, on the client only, before paint — by this point `source`
+  // above already reflects the real, restored value (useSyncExternalStore
+  // resolves to the real client snapshot synchronously, before any effect
+  // in this component runs), so `resolvedSourceZone` here is already
+  // correct, satisfying "use the restored source zone when calculating
+  // the initial time" without needing to sequence against any other
+  // effect.
+  useLayoutEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- mirrors ThemeProvider's/use-completion-sound's identical one-time client-only restoration; dateTimeInput is never persisted, so there is no write-back effect this could race.
+    setDateTimeInput(computeDefaultDateTimeInput(resolvedSourceZone));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- deliberately once-only: a later resolvedSourceZone change (the user picking a different source) must not silently reset a date/time they're actively editing; setNow already exists for an explicit "reset to now" action.
+  }, []);
 
   const selectLocalSource = useCallback(() => {
-    setSourceState(LOCAL_SOURCE);
+    converterSourceStore.commit(LOCAL_SOURCE);
     setAmbiguityChoiceIndex(null);
     setAnnouncement("Source set to Local");
-  }, [setSourceState, setAmbiguityChoiceIndex, setAnnouncement]);
+  }, [setAmbiguityChoiceIndex, setAnnouncement]);
 
   const selectCitySource = useCallback(
     (entry: CityEntry) => {
-      setSourceState(createCitySource(entry));
+      converterSourceStore.commit(createCitySource(entry));
       setAmbiguityChoiceIndex(null);
       setAnnouncement(`Source set to ${entry.city}`);
     },
-    [setSourceState, setAmbiguityChoiceIndex, setAnnouncement],
+    [setAmbiguityChoiceIndex, setAnnouncement],
   );
 
   const setDateIso = useCallback(
@@ -183,49 +174,49 @@ export function useTimeZoneConverter() {
 
   const addTargetCity = useCallback(
     (entry: CityEntry): AddTargetResult => {
-      const result = addTarget(targets, entry, generateId());
+      const result = addTarget(targets, entry, generateConverterTargetId());
       if (result.ok) {
-        setTargets(result.targets);
+        converterTargetsStore.commit(result.targets);
         setAnnouncement(`${entry.city} added`);
       }
       return result;
     },
-    [targets, setTargets, setAnnouncement],
+    [targets, setAnnouncement],
   );
 
   const removeTargetCity = useCallback(
     (id: string) => {
       const removed = targets.find((target) => target.id === id);
-      setTargets((current) => removeTarget(current, id));
+      converterTargetsStore.commit(removeTarget(targets, id));
       if (removed) setAnnouncement(`${removed.city} removed`);
     },
-    [targets, setTargets, setAnnouncement],
+    [targets, setAnnouncement],
   );
 
   const moveTargetCityUp = useCallback(
     (id: string) => {
       const moved = targets.find((target) => target.id === id);
-      setTargets((current) => moveTargetUp(current, id));
+      converterTargetsStore.commit(moveTargetUp(targets, id));
       if (moved) setAnnouncement(`${moved.city} moved up`);
     },
-    [targets, setTargets, setAnnouncement],
+    [targets, setAnnouncement],
   );
 
   const moveTargetCityDown = useCallback(
     (id: string) => {
       const moved = targets.find((target) => target.id === id);
-      setTargets((current) => moveTargetDown(current, id));
+      converterTargetsStore.commit(moveTargetDown(targets, id));
       if (moved) setAnnouncement(`${moved.city} moved down`);
     },
-    [targets, setTargets, setAnnouncement],
+    [targets, setAnnouncement],
   );
 
   const setHourFormat = useCallback(
     (format: HourFormat) => {
-      setHourFormatState(format);
+      converterHourFormatStore.commit(format);
       setAnnouncement(format === "12" ? "12-hour format selected" : "24-hour format selected");
     },
-    [setHourFormatState, setAnnouncement],
+    [setAnnouncement],
   );
 
   const parsedDate = parseIsoDate(dateTimeInput.dateIso);
