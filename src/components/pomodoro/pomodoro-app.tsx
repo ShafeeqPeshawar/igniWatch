@@ -21,7 +21,33 @@ export function PomodoroApp() {
   const containerRef = useRef<HTMLDivElement>(null);
   const focusView = useFocusView(containerRef);
 
-  usePomodoroShortcuts(pomodoro);
+  // Gates the "Start" action only — every other control (Pause/Resume/
+  // Skip/Restart/etc.) is unaffected, since only an unstarted Custom plan
+  // can ever hold a field the user hasn't finished correcting yet. See
+  // SessionPlanEditor's `onValidityChange`.
+  const [isCustomPlanValid, setIsCustomPlanValid] = useState(true);
+  const canStart = pomodoro.presetId !== "custom" || isCustomPlanValid;
+
+  const handleStart = () => {
+    if (!canStart) return;
+    sound.primeAudio();
+    pomodoro.start();
+  };
+
+  // Space is this page's own "primary action" shortcut (see
+  // use-pomodoro-shortcuts.ts) — routed through the same `handleStart`
+  // guard the Start button's `disabled` state uses, not the engine's raw
+  // `pomodoro.start`, so an invalid Custom plan can't be started by
+  // keyboard either. `isTypingTarget` already keeps Space from firing at
+  // all while focus is inside one of the plan fields themselves.
+  usePomodoroShortcuts({
+    status: pomodoro.status,
+    start: handleStart,
+    pause: pomodoro.pause,
+    resume: pomodoro.resume,
+    beginNext: pomodoro.beginNext,
+    skip: pomodoro.skip,
+  });
 
   const announcement = usePomodoroAnnouncement(
     pomodoro.status,
@@ -63,11 +89,6 @@ export function PomodoroApp() {
   const isCompleted = pomodoro.status === "completed";
 
   const showStopSound = isCompleted && !alarmStopped && sound.soundId !== "none" && sound.ringDuration !== "once";
-
-  const handleStart = () => {
-    sound.primeAudio();
-    pomodoro.start();
-  };
 
   const handleStopSound = () => {
     sound.stopAlarm();
@@ -112,8 +133,33 @@ export function PomodoroApp() {
 
       <h1 className="text-sm font-medium uppercase tracking-wide text-accent">Pomodoro Timer</h1>
 
-      {isAwaitingStart && (
-        <p className="mt-4 flex items-center gap-1.5 text-sm font-medium text-foreground">
+      {/* Phase 9H layout-stability fix, round 2: this line is now always
+          rendered (not conditionally mounted) across every status where
+          it's genuinely relevant — running/paused/awaiting-start, the
+          same three statuses PomodoroControls' own left secondary slot is
+          scoped to, since these are exactly the statuses a Skip/Start
+          click can move between. Only its *visibility* toggles on
+          `isAwaitingStart`; its line height is reserved the whole time,
+          so entering/leaving "awaiting-start" no longer pushes
+          SessionProgress/the display/the controls/the divider/the SEO
+          content below up or down — confirmed via human testing to be a
+          second, independent contributor to the reported shift, separate
+          from (and in addition to) PomodoroControls' own fix.
+          "completed"/"configuring" intentionally don't reserve this line
+          at all: both already replace this entire section of the page
+          with their own, structurally different content (the completion
+          summary; the presets/editor), so matching this one line's
+          presence against them would not meaningfully stabilize anything
+          and would only add a permanently empty gap to two screens that
+          never show this message in the first place. `aria-hidden`
+          mirrors `SecondarySlot`'s own inert-state treatment: a screen
+          reader must never hear "Break complete" while a focus session
+          is still running. */}
+      {!isConfiguring && !isCompleted && (
+        <p
+          className={`mt-4 flex items-center gap-1.5 text-sm font-medium text-foreground ${isAwaitingStart ? "" : "invisible"}`}
+          aria-hidden={isAwaitingStart ? undefined : "true"}
+        >
           <CheckCircle2 className="h-4 w-4 text-accent" aria-hidden="true" />
           {pomodoro.phase === "focus" ? "Break complete" : "Focus complete"}
         </p>
@@ -145,7 +191,20 @@ export function PomodoroApp() {
         <div className="mt-8 flex w-full flex-col items-center gap-6">
           <SessionPresets presetId={pomodoro.presetId} currentPlan={pomodoro.plan} onSelect={pomodoro.selectPreset} />
           {pomodoro.presetId === "custom" && (
-            <SessionPlanEditor plan={pomodoro.plan} onChange={(plan) => pomodoro.selectPreset("custom", plan)} />
+            <div className="flex w-full flex-col items-center gap-2">
+              <SessionPlanEditor
+                plan={pomodoro.plan}
+                onChange={(plan) => pomodoro.selectPreset("custom", plan)}
+                onValidityChange={setIsCustomPlanValid}
+              />
+              {/* Always rendered (reserving its line height) so entering/
+                  leaving an invalid-field state never shifts AutoStartToggle
+                  or the controls below — same convention as every other
+                  conditional note on this page. */}
+              <p aria-live="polite" className={`text-xs text-foreground-muted ${canStart ? "invisible" : ""}`}>
+                {canStart ? " " : "Fix the highlighted session plan fields above to start."}
+              </p>
+            </div>
           )}
           <AutoStartToggle autoStart={pomodoro.autoStart} onToggle={pomodoro.toggleAutoStart} />
         </div>
@@ -175,6 +234,7 @@ export function PomodoroApp() {
         status={pomodoro.status}
         phase={pomodoro.phase}
         size={focusView.isFocusView ? "focus" : "default"}
+        canStart={canStart}
         onStart={handleStart}
         onPause={pomodoro.pause}
         onResume={pomodoro.resume}

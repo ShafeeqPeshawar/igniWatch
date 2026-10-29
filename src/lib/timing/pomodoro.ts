@@ -58,10 +58,10 @@ export const DEEP_WORK_PLAN: PomodoroPlan = {
   focusSessionsTarget: 3,
 };
 
-const MIN_MINUTES = 1;
-const MAX_MINUTES = 180;
-const MIN_SESSIONS = 1;
-const MAX_SESSIONS = 12;
+export const MIN_MINUTES = 1;
+export const MAX_MINUTES = 180;
+export const MIN_SESSIONS = 1;
+export const MAX_SESSIONS = 12;
 
 function clampMinutesMs(ms: number): number {
   const minutes = Math.round(ms / 60_000);
@@ -227,6 +227,83 @@ export function getRemainingMs(state: PomodoroState, now: number): number {
     return Math.max(0, state.targetEndAt - now);
   }
   return state.remainingMs;
+}
+
+// --- Session plan field editing ----------------------------------------
+
+export type PlanFieldInput = {
+  /** The parsed integer, or null while the raw text is empty or not a plain non-negative integer. */
+  value: number | null;
+  /** True only when `value` is a non-null integer within [min, max] — the one thing a caller should gate a commit on. */
+  isValid: boolean;
+};
+
+/**
+ * Parses a Session Plan numeric field's raw text as the user is actively
+ * typing it — deliberately permissive about *shape* (empty, a bare "0", a
+ * number past `max`) so a field can be freely cleared and retyped without
+ * being forced back to a clamped value after every keystroke. Never
+ * clamps or rewrites `raw` itself; `isValid` is the only gate a caller
+ * should use before committing into a PomodoroPlan.
+ */
+export function parsePlanFieldInput(raw: string, min: number, max: number): PlanFieldInput {
+  const trimmed = raw.trim();
+  if (trimmed === "" || !/^\d+$/.test(trimmed)) {
+    return { value: null, isValid: false };
+  }
+  const value = Number.parseInt(trimmed, 10);
+  return { value, isValid: value >= min && value <= max };
+}
+
+/**
+ * True once a field's in-progress text cannot resolve to a valid value —
+ * the one thing that should ever gate the Start action. `draft === null`
+ * means "no pending edit, mirrors the last committed value," which can
+ * never block: only an edit actually in progress (or left unresolved)
+ * does.
+ */
+export function isPlanFieldBlocking(draft: string | null, min: number, max: number): boolean {
+  if (draft === null) return false;
+  return !parsePlanFieldInput(draft, min, max).isValid;
+}
+
+/** Aggregates every Session Plan field's current draft into one Start-gating verdict — true the moment any single field is blocking. */
+export function isPlanEditingBlocked(
+  fields: ReadonlyArray<{ draft: string | null; min: number; max: number }>,
+): boolean {
+  return fields.some((field) => isPlanFieldBlocking(field.draft, field.min, field.max));
+}
+
+/**
+ * The exact validation message a Session Plan field should show beneath
+ * it, or null once nothing needs to be shown. Empty and out-of-range are
+ * deliberately different messages: "Required" explains an empty field
+ * without implying a specific number was rejected, while the range
+ * message only ever applies once the user has actually entered something.
+ */
+export function planFieldValidationMessage(draft: string | null, min: number, max: number): string | null {
+  if (draft === null) return null;
+  if (draft.trim() === "") return "Required";
+  const parsed = parsePlanFieldInput(draft, min, max);
+  return parsed.isValid ? null : `Enter ${min}–${max}`;
+}
+
+export type PlanFieldCommitOutcome = { committed: true; value: number } | { committed: false };
+
+/**
+ * The single decision a Session Plan field makes on blur or Enter (Enter
+ * simply triggers the same blur path): commit the draft if, and only if,
+ * it fully resolves to an in-range value — otherwise leave it exactly as
+ * typed. This is what keeps an in-progress edit from ever silently
+ * reverting to a stale value *or* silently committing a value the user
+ * hasn't finished typing yet.
+ */
+export function resolvePlanFieldBlur(draft: string, min: number, max: number): PlanFieldCommitOutcome {
+  const parsed = parsePlanFieldInput(draft, min, max);
+  if (parsed.isValid && parsed.value !== null) {
+    return { committed: true, value: parsed.value };
+  }
+  return { committed: false };
 }
 
 // --- Preference persistence -------------------------------------------

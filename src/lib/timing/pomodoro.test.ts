@@ -2,12 +2,21 @@ import { describe, expect, it } from "vitest";
 import {
   CLASSIC_PLAN,
   DEEP_WORK_PLAN,
+  MAX_MINUTES,
+  MAX_SESSIONS,
+  MIN_MINUTES,
+  MIN_SESSIONS,
   beginNextPhase,
   configurePlan,
   createPomodoroState,
   endSession,
   getRemainingMs,
+  isPlanEditingBlocked,
+  isPlanFieldBlocking,
+  parsePlanFieldInput,
   pausePomodoro,
+  planFieldValidationMessage,
+  resolvePlanFieldBlur,
   resolveStoredAutoStart,
   resolveStoredPlan,
   restartSession,
@@ -365,6 +374,192 @@ describe("configurePlan", () => {
 
     const running = startSession(configuring, 0);
     expect(configurePlan(running, DEEP_WORK_PLAN)).toBe(running); // no-op once running
+  });
+});
+
+describe("parsePlanFieldInput — Custom plan field editing", () => {
+  it("treats an empty or whitespace-only field as temporarily incomplete, not invalid data", () => {
+    expect(parsePlanFieldInput("", MIN_MINUTES, MAX_MINUTES)).toEqual({ value: null, isValid: false });
+    expect(parsePlanFieldInput("   ", MIN_MINUTES, MAX_MINUTES)).toEqual({ value: null, isValid: false });
+  });
+
+  it("rejects non-digit text without throwing", () => {
+    expect(parsePlanFieldInput("abc", MIN_MINUTES, MAX_MINUTES)).toEqual({ value: null, isValid: false });
+    expect(parsePlanFieldInput("12a", MIN_MINUTES, MAX_MINUTES)).toEqual({ value: null, isValid: false });
+    expect(parsePlanFieldInput("-5", MIN_MINUTES, MAX_MINUTES)).toEqual({ value: null, isValid: false });
+    expect(parsePlanFieldInput("2.5", MIN_MINUTES, MAX_MINUTES)).toEqual({ value: null, isValid: false });
+  });
+
+  it("accepts a plain integer within [min, max], including both boundaries", () => {
+    expect(parsePlanFieldInput("25", MIN_MINUTES, MAX_MINUTES)).toEqual({ value: 25, isValid: true });
+    expect(parsePlanFieldInput(String(MIN_MINUTES), MIN_MINUTES, MAX_MINUTES)).toEqual({
+      value: MIN_MINUTES,
+      isValid: true,
+    });
+    expect(parsePlanFieldInput(String(MAX_MINUTES), MIN_MINUTES, MAX_MINUTES)).toEqual({
+      value: MAX_MINUTES,
+      isValid: true,
+    });
+  });
+
+  it("parses an in-range integer but flags it invalid when it falls outside [min, max] — never silently clamping it", () => {
+    expect(parsePlanFieldInput("0", MIN_MINUTES, MAX_MINUTES)).toEqual({ value: 0, isValid: false });
+    expect(parsePlanFieldInput(String(MAX_MINUTES + 1), MIN_MINUTES, MAX_MINUTES)).toEqual({
+      value: MAX_MINUTES + 1,
+      isValid: false,
+    });
+  });
+
+  it("tolerates leading zeros", () => {
+    expect(parsePlanFieldInput("007", MIN_MINUTES, MAX_MINUTES)).toEqual({ value: 7, isValid: true });
+  });
+
+  it("applies the same rules to the Sessions field's distinct [1, 12] bound", () => {
+    expect(parsePlanFieldInput("4", MIN_SESSIONS, MAX_SESSIONS)).toEqual({ value: 4, isValid: true });
+    expect(parsePlanFieldInput("13", MIN_SESSIONS, MAX_SESSIONS)).toEqual({ value: 13, isValid: false });
+    expect(parsePlanFieldInput("", MIN_SESSIONS, MAX_SESSIONS)).toEqual({ value: null, isValid: false });
+  });
+});
+
+describe("resolvePlanFieldBlur — the single commit decision made on blur or Enter (Enter simply triggers the same blur path)", () => {
+  it("commits a valid final value", () => {
+    expect(resolvePlanFieldBlur("25", MIN_MINUTES, MAX_MINUTES)).toEqual({ committed: true, value: 25 });
+  });
+
+  it("preserves an out-of-range draft uncommitted, rather than clamping or reverting it", () => {
+    expect(resolvePlanFieldBlur("200", MIN_MINUTES, MAX_MINUTES)).toEqual({ committed: false });
+  });
+
+  it("preserves an empty draft uncommitted", () => {
+    expect(resolvePlanFieldBlur("", MIN_MINUTES, MAX_MINUTES)).toEqual({ committed: false });
+  });
+
+  it("commits at either boundary", () => {
+    expect(resolvePlanFieldBlur(String(MIN_MINUTES), MIN_MINUTES, MAX_MINUTES)).toEqual({
+      committed: true,
+      value: MIN_MINUTES,
+    });
+    expect(resolvePlanFieldBlur(String(MAX_MINUTES), MIN_MINUTES, MAX_MINUTES)).toEqual({
+      committed: true,
+      value: MAX_MINUTES,
+    });
+  });
+
+  it("applies the same decision to the Sessions field's distinct [1, 12] bound", () => {
+    expect(resolvePlanFieldBlur("13", MIN_SESSIONS, MAX_SESSIONS)).toEqual({ committed: false });
+    expect(resolvePlanFieldBlur("4", MIN_SESSIONS, MAX_SESSIONS)).toEqual({ committed: true, value: 4 });
+  });
+});
+
+describe("planFieldValidationMessage — distinct empty-field vs out-of-range wording", () => {
+  it("shows no message for a clean field with no pending draft", () => {
+    expect(planFieldValidationMessage(null, MIN_MINUTES, MAX_MINUTES)).toBeNull();
+  });
+
+  it("shows \"Required\" for an empty draft, not the out-of-range message", () => {
+    expect(planFieldValidationMessage("", MIN_MINUTES, MAX_MINUTES)).toBe("Required");
+  });
+
+  it("treats a whitespace-only draft the same as empty", () => {
+    expect(planFieldValidationMessage("   ", MIN_MINUTES, MAX_MINUTES)).toBe("Required");
+  });
+
+  it("shows the range message for a non-empty out-of-range draft", () => {
+    expect(planFieldValidationMessage("200", MIN_MINUTES, MAX_MINUTES)).toBe(`Enter ${MIN_MINUTES}–${MAX_MINUTES}`);
+    expect(planFieldValidationMessage("0", MIN_MINUTES, MAX_MINUTES)).toBe(`Enter ${MIN_MINUTES}–${MAX_MINUTES}`);
+  });
+
+  it("applies the Sessions field's own [1, 12] bound to its message", () => {
+    expect(planFieldValidationMessage("13", MIN_SESSIONS, MAX_SESSIONS)).toBe(`Enter ${MIN_SESSIONS}–${MAX_SESSIONS}`);
+  });
+
+  it("shows no message once a draft resolves to a valid value — recovery clears both empty and out-of-range messages", () => {
+    expect(planFieldValidationMessage("25", MIN_MINUTES, MAX_MINUTES)).toBeNull();
+  });
+
+  it("models the full empty -> required -> recovered sequence for a single field", () => {
+    // Field starts clean.
+    expect(planFieldValidationMessage(null, MIN_MINUTES, MAX_MINUTES)).toBeNull();
+    // User clears it entirely (Backspace/Delete) — "Required" appears.
+    expect(planFieldValidationMessage("", MIN_MINUTES, MAX_MINUTES)).toBe("Required");
+    // User types a valid replacement — the message clears.
+    expect(planFieldValidationMessage("30", MIN_MINUTES, MAX_MINUTES)).toBeNull();
+    // Start-gating agrees at every step.
+    expect(isPlanFieldBlocking(null, MIN_MINUTES, MAX_MINUTES)).toBe(false);
+    expect(isPlanFieldBlocking("", MIN_MINUTES, MAX_MINUTES)).toBe(true);
+    expect(isPlanFieldBlocking("30", MIN_MINUTES, MAX_MINUTES)).toBe(false);
+  });
+});
+
+describe("isPlanFieldBlocking / isPlanEditingBlocked — Start-button gating", () => {
+  it("a field with no pending draft never blocks, regardless of bound", () => {
+    expect(isPlanFieldBlocking(null, MIN_MINUTES, MAX_MINUTES)).toBe(false);
+  });
+
+  it("an empty draft blocks", () => {
+    expect(isPlanFieldBlocking("", MIN_MINUTES, MAX_MINUTES)).toBe(true);
+  });
+
+  it("an out-of-range draft blocks", () => {
+    expect(isPlanFieldBlocking("200", MIN_MINUTES, MAX_MINUTES)).toBe(true);
+  });
+
+  it("an in-range draft does not block", () => {
+    expect(isPlanFieldBlocking("25", MIN_MINUTES, MAX_MINUTES)).toBe(false);
+  });
+
+  it("isPlanEditingBlocked is true the moment any single field is blocking", () => {
+    expect(
+      isPlanEditingBlocked([
+        { draft: "25", min: MIN_MINUTES, max: MAX_MINUTES },
+        { draft: "200", min: MIN_MINUTES, max: MAX_MINUTES },
+        { draft: null, min: MIN_SESSIONS, max: MAX_SESSIONS },
+      ]),
+    ).toBe(true);
+  });
+
+  it("isPlanEditingBlocked is false once every field is either clean or validly drafted — Start re-enables after correction", () => {
+    expect(
+      isPlanEditingBlocked([
+        { draft: "25", min: MIN_MINUTES, max: MAX_MINUTES },
+        { draft: null, min: MIN_MINUTES, max: MAX_MINUTES },
+        { draft: "5", min: MIN_SESSIONS, max: MAX_SESSIONS },
+      ]),
+    ).toBe(false);
+  });
+
+  it("switching to a built-in preset can never leave Start blocked — every preset value already satisfies the same bounds a custom field is validated against", () => {
+    for (const presetPlan of [CLASSIC_PLAN, DEEP_WORK_PLAN]) {
+      const fields = [
+        { draft: String(presetPlan.focusMs / 60_000), min: MIN_MINUTES, max: MAX_MINUTES },
+        { draft: String(presetPlan.shortBreakMs / 60_000), min: MIN_MINUTES, max: MAX_MINUTES },
+        { draft: String(presetPlan.longBreakMs / 60_000), min: MIN_MINUTES, max: MAX_MINUTES },
+        { draft: String(presetPlan.focusSessionsTarget), min: MIN_SESSIONS, max: MAX_SESSIONS },
+      ];
+      expect(isPlanEditingBlocked(fields)).toBe(false);
+    }
+  });
+});
+
+describe("edit-then-immediately-click-Start edge case", () => {
+  it("a field's own live blocking state already reflects an in-progress edit before any blur/commit happens", () => {
+    // Typing "20" (a valid value) while still focused: Start-gating must
+    // already read this field as non-blocking even though nothing has
+    // been committed to the plan yet — this is what keeps a direct click
+    // on Start safe even before the field's own blur has fired.
+    expect(isPlanFieldBlocking("20", MIN_MINUTES, MAX_MINUTES)).toBe(false);
+  });
+
+  it("typing an out-of-range value blocks Start immediately, before the field is ever blurred", () => {
+    expect(isPlanFieldBlocking("200", MIN_MINUTES, MAX_MINUTES)).toBe(true);
+  });
+
+  it("the native blur-before-click DOM ordering means a direct click on Start still commits a pending valid draft first", () => {
+    // Models the sequence SessionPlanEditor actually runs: mousedown on a
+    // different control blurs the focused field (commit attempted)
+    // before that control's own click handler fires.
+    const draftBeforeClick = "20";
+    expect(resolvePlanFieldBlur(draftBeforeClick, MIN_MINUTES, MAX_MINUTES)).toEqual({ committed: true, value: 20 });
   });
 });
 
