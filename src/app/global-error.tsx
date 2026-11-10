@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { ThemeScript, THEME_STORAGE_KEY } from "@/components/theme/theme-script";
 import { geistSans, geistMono } from "@/lib/fonts";
@@ -14,11 +14,11 @@ import "./globals.css";
  * replaces the root layout entirely for an error thrown in the root
  * layout itself, so nothing from layout.tsx (ThemeProvider, SiteHeader,
  * globals.css's own import, the font variables) can be assumed present.
- * `error` is intentionally never bound to a name — this component has no
- * use for it (the message is never shown to the user, to avoid leaking
- * implementation detail) but the prop is part of Next's required
- * contract, so typing it without destructuring it avoids an unused
- * binding. `reset()` re-renders this boundary's children without
+ * `error` is now destructured (see the logging effect below) purely to
+ * log it — the visible fallback UI still never shows the user any part
+ * of it, to avoid leaking implementation detail.
+ *
+ * `reset()` re-renders this boundary's children without
  * re-fetching; a link home is offered alongside it since reset() alone
  * may not resolve a persistent error. That link is a native `<a>`, not
  * `next/link` — human testing found next/link's client-side navigation
@@ -31,11 +31,37 @@ import "./globals.css";
  * window.location.href), never next/link or router.push().
  */
 export default function GlobalError({
+  error,
   reset,
 }: {
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  // Logs this boundary's own error once per occurrence — the smallest
+  // deliberate record beyond React's own incidental console output
+  // (which already happens regardless of this effect). Development logs
+  // `error.message` alongside `digest` (when Next assigns one) since
+  // there's no other user's session to protect locally. Production
+  // deliberately logs only a generic message plus `digest` — never
+  // `error.message`/`error.stack` — since `digest` is Next's own
+  // purpose-built, documented-safe correlation ID, while the message/
+  // stack could otherwise surface internal implementation detail into a
+  // production user's own console. No remote reporting, no new file: if
+  // a real monitoring service is ever added, this is the one line that
+  // would change.
+  useEffect(() => {
+    if (process.env.NODE_ENV === "production") {
+      console.error("igniWatch: an unexpected error occurred", {
+        ...(error.digest ? { digest: error.digest } : {}),
+      });
+    } else {
+      console.error("igniWatch: an unexpected error occurred", {
+        message: error.message,
+        ...(error.digest ? { digest: error.digest } : {}),
+      });
+    }
+  }, [error]);
+
   // `<ThemeScript />` below is a real, literal <script> tag only when this
   // document reaches the browser via a fresh parse — e.g. the root layout
   // throwing during the server's own render of a request, so this file's

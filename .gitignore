@@ -42,3 +42,8 @@ next-env.d.ts
 
 # Claude Code local session state (not shared project config)
 .claude/settings.local.json
+
+# Claude Code local scratch artifacts — not project source/content (kept
+# on disk, just excluded from version control)
+.claude/igniwatch-pwa-master.png
+.claude/scheduled_tasks.lock

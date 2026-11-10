@@ -69,12 +69,13 @@ describe("PERMISSIONS_POLICY — Phase 9G-A Tier 1 baseline", () => {
 });
 
 describe("SECURITY_HEADERS — the exact list applied to every route", () => {
-  it("contains exactly the four approved Tier 1 headers, in order", () => {
+  it("contains exactly the five approved headers, in order", () => {
     expect(SECURITY_HEADERS.map((header) => header.key)).toEqual([
       "Content-Security-Policy",
       "X-Content-Type-Options",
       "Referrer-Policy",
       "Permissions-Policy",
+      "Strict-Transport-Security",
     ]);
   });
 
@@ -91,10 +92,22 @@ describe("SECURITY_HEADERS — the exact list applied to every route", () => {
   it("never includes an X-Frame-Options entry (frame-ancestors in the CSP covers it instead)", () => {
     expect(SECURITY_HEADERS.some((header) => header.key === "X-Frame-Options")).toBe(false);
   });
+
+  it("Strict-Transport-Security is exactly max-age=3600 — the deliberately short, pre-launch burn-in value", () => {
+    expect(SECURITY_HEADERS.find((header) => header.key === "Strict-Transport-Security")?.value).toBe(
+      "max-age=3600",
+    );
+  });
+
+  it("Strict-Transport-Security never includes includeSubDomains or preload", () => {
+    const value = SECURITY_HEADERS.find((header) => header.key === "Strict-Transport-Security")?.value ?? "";
+    expect(value).not.toContain("includeSubDomains");
+    expect(value).not.toContain("preload");
+  });
 });
 
-describe("NON_CSP_SECURITY_HEADERS — the development-mode list (Phase 9G dev-CSP fix)", () => {
-  it("contains exactly the three non-CSP headers, in order", () => {
+describe("NON_CSP_SECURITY_HEADERS — the development-mode list (Phase 9G dev-CSP fix; HSTS excluded since this security-headers implementation)", () => {
+  it("contains exactly the three non-CSP, non-HSTS headers, in order", () => {
     expect(NON_CSP_SECURITY_HEADERS.map((header) => header.key)).toEqual([
       "X-Content-Type-Options",
       "Referrer-Policy",
@@ -104,6 +117,10 @@ describe("NON_CSP_SECURITY_HEADERS — the development-mode list (Phase 9G dev-C
 
   it("never includes Content-Security-Policy", () => {
     expect(NON_CSP_SECURITY_HEADERS.some((header) => header.key === "Content-Security-Policy")).toBe(false);
+  });
+
+  it("never includes Strict-Transport-Security", () => {
+    expect(NON_CSP_SECURITY_HEADERS.some((header) => header.key === "Strict-Transport-Security")).toBe(false);
   });
 
   it("every other header's value is identical to its SECURITY_HEADERS counterpart — development isn't silently drifting from production for the headers it does send", () => {

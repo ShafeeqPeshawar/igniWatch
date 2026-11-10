@@ -55,6 +55,14 @@ The stopwatch and countdown timer both confirm this in practice: `StopwatchApp`/
 
 Core Web Vitals (LCP, INP, CLS) are treated as hard targets for every tool page, not aspirational. Concretely, this means: minimal blocking JavaScript on first load, self-hosted fonts with no layout shift, and no client-side data fetching required to render the primary content of a tool page.
 
+## Offline caching and Service Worker performance (Phase 9)
+
+The Service Worker (`public/sw.js`) uses a network-first-then-cache strategy for page navigations: it always attempts the network first — so a user with a live connection never sees a stale cached page over a fresh one — falling back to a same-exact-URL cache lookup only on failure, and finally to the static `public/offline.html` only if that lookup also misses, so a genuinely cached tool page is never shadowed by the fallback. Static assets (the app shell, Next's hashed build output once requested) and the three Ambient audio files are served cache-first once cached, avoiding a repeat network round-trip on a later visit. Caching a core tool route only happens after a genuine, full top-level visit (`RouteVisitReporter`, Phase 9D) — in-app client-side `<Link>` navigation (an RSC fetch, not a full navigation) does not itself populate the offline cache, and Next's own automatic link-prefetching was specifically confirmed, via human testing, not to trigger caching on its own; only an actual click/visit does.
+
+A new Service Worker version is detected and offered via the update banner, but never auto-activates — `self.skipWaiting()` is never called from `install`/`activate`, only from an explicit, user-clicked "Update available — Reload," so a long-running timer/Alarm/Ambient session already in progress is never silently interrupted by a background update.
+
+**Known limitations:** `navigator.onLine` (the offline indicator's only signal) can under-report a real network outage (e.g. Wi-Fi connected with no working internet behind it) but essentially never over-reports one — accepted as-is, since every igniWatch tool already works fully offline once loaded, and nothing in the app gates a real operation behind this signal; it's purely informational. Full installable-PWA behavior (an actual install prompt/standalone launch) is blocked on production HTTPS/domain validation, not on anything in this codebase — the installability foundation (manifest, icons) is itself complete.
+
 ## Verification
 
 Performance claims are not accepted without measurement (e.g. Lighthouse/PageSpeed Insights, or profiling for runtime timer stability) once there is a running application to measure, per the engineering rule in CLAUDE.md against claiming unverified success.

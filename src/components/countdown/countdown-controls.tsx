@@ -153,10 +153,62 @@ export function CountdownControls({
   // estimated, not measured, for the secondary slots — flagged in the
   // implementation report as needing a human visual check for "Set new
   // timer" specifically, the longest secondary label).
-  const secondarySize = size === "focus" ? "h-16 w-36 px-7" : "h-14 w-32 px-6";
-  const rightSecondarySize = size === "focus" ? "h-16 w-52 px-7" : "h-14 w-48 px-6";
+  //
+  // **Alignment fix.** The left and right secondary slots previously used
+  // two *different* fixed widths (`w-32`/`w-36` left, sized only for
+  // "Restart"; `w-48`/`w-52` right, sized for the longer "Set new timer").
+  // Since both slots are always rendered — present-but-inert when a
+  // status has no real action for that side, per `SecondarySlot` above —
+  // that width difference shifted the primary button's own horizontal
+  // centre away from the wrapper's true centre by exactly half the
+  // difference between the two widths, identically across every status
+  // (Start, Pause, Resume, Restart), because the asymmetry lived in these
+  // fixed tokens, not in anything status-dependent. The fix is to give
+  // both slots the *same* width — centering a flex child between two
+  // equal-width siblings always lands it on the row's true centre,
+  // regardless of the shared value chosen. Matched to the wider (right)
+  // value rather than the narrower one: shrinking the right slot to the
+  // left slot's width would risk clipping "Set new timer", while
+  // widening the left slot only adds harmless reserved space around the
+  // short "Restart" label.
+  const secondarySize = size === "focus" ? "h-16 w-52 px-7" : "h-14 w-48 px-6";
   const primarySize = size === "focus" ? "h-24 w-52 px-12 text-lg" : "h-20 w-44 px-10 text-base";
 
+  // **Mobile overflow fix.** Matching both secondary slots to the wider
+  // width above (the alignment fix) made the desktop row's total content
+  // wider than it was before — left(192/208px) + gap + primary(176/208px)
+  // + gap + right(192/208px) + padding comes to roughly 580-650px. Manual
+  // Chrome DevTools testing at 320×810 confirmed this overflows the
+  // viewport (no `overflow-x: hidden` anywhere in this app, so the excess
+  // renders as real horizontal clipping, not just a layout curiosity).
+  // Narrowing the shared width back down isn't an option without
+  // reopening the centering bug (a desktop-only concern) or clipping
+  // "Set new timer".
+  //
+  // Below `sm:` (640px), this now renders a completely separate,
+  // vertically-stacked arrangement instead of the equal-width row: the
+  // primary button alone, centered, and — only when at least one
+  // secondary action genuinely applies to the current status — a second,
+  // independently-centered row of plain, visibly-labeled buttons beneath
+  // it. This exactly mirrors `PomodoroControls`' own stacked-row mobile
+  // fix (see that file's "Responsive arrangement fix"/"Mobile
+  // refinement" comments), with one deliberate difference: Pomodoro's
+  // desktop row conditionally mounts each secondary slot (omitting the
+  // left one entirely for "completed"), which only stays centered there
+  // because Pomodoro's own "completed" state happens to have no right-
+  // only asymmetry problem. Countdown's "completed" state has a real
+  // right secondary ("Set new timer") and no left one, so conditionally
+  // un-mounting the left slot on desktop would reopen exactly the
+  // off-center bug the equal-width fix above just solved. The desktop row
+  // below is therefore left untouched — both slots still always render,
+  // at the same shared width, unconditionally — and only a new, separate
+  // mobile block is added beneath `sm:`.
+  //
+  // `hidden`/`flex sm:hidden` (not a shared block with CSS `order`) is
+  // used for the same reason Pomodoro used it: tab order follows DOM
+  // order, and `display: none` removes whichever block isn't currently
+  // showing from both the accessibility tree and the tab order entirely,
+  // so there's never a duplicate or mismatched focus stop at any width.
   let primary: Action;
   let leftSecondary: Action | null = null;
   let rightSecondary: Action | null = null;
@@ -195,20 +247,66 @@ export function CountdownControls({
   // box is exactly that pixel value no matter what padding/border it
   // contains — not "probably the same," but structurally guaranteed.
   const wrapperHeight = size === "focus" ? "h-28" : "h-24";
-  const wrapperClasses = `mt-8 inline-flex items-center gap-1 rounded-full border p-2 ${wrapperHeight} ${
+  // `hidden sm:inline-flex` — this row (and its equal-width slots) is now
+  // desktop-only; see the "Mobile overflow fix" comment above for why a
+  // separate mobile block (below) replaces it instead of narrowing it.
+  const wrapperClasses = `hidden sm:inline-flex sm:items-center gap-1 rounded-full border p-2 ${wrapperHeight} ${
     hasSecondaryChrome ? "border-border bg-surface shadow-sm" : "border-transparent"
   }`;
 
+  // Shared by both arrangements below — every status's action/label/icon
+  // logic above is unaffected by which one is currently visible.
+  const primaryButton = (
+    <Button onClick={primary.onClick} className={`shrink-0 rounded-full active:scale-95 ${primarySize}`}>
+      <primary.Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+      <StackedLabel candidates={PRIMARY_LABELS} active={primary.label} />
+    </Button>
+  );
+
+  // Only the real actions — never an inert placeholder. Unlike the
+  // desktop row (where an invisible placeholder keeps every status
+  // width-matched against the others), this row is independently
+  // centered beneath the primary button with nothing positioned below
+  // it, so there's no stability reason to reserve space for an action
+  // that doesn't apply to the current status.
+  const mobileSecondaryActions = [leftSecondary, rightSecondary].filter(
+    (action): action is Action => action !== null,
+  );
+
   return (
-    <div className={wrapperClasses}>
-      <SecondarySlot action={leftSecondary} labelCandidates={LEFT_SECONDARY_LABELS} Icon={RefreshCw} size={secondarySize} />
+    <div className="mt-8">
+      {/* Mobile (below `sm:`): primary button alone, centered; a second,
+          independently-centered row of plainly-labeled buttons appears
+          beneath it only when the current status has a real secondary
+          action. */}
+      <div className="flex sm:hidden flex-col items-center gap-3">
+        {primaryButton}
+        {mobileSecondaryActions.length > 0 && (
+          <div className="flex items-center justify-center gap-2">
+            {mobileSecondaryActions.map((action) => (
+              <Button
+                key={action.label}
+                variant="ghost"
+                onClick={action.onClick}
+                className="shrink-0 rounded-full active:scale-95"
+              >
+                <action.Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {action.label}
+              </Button>
+            ))}
+          </div>
+        )}
+      </div>
 
-      <Button onClick={primary.onClick} className={`shrink-0 rounded-full active:scale-95 ${primarySize}`}>
-        <primary.Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-        <StackedLabel candidates={PRIMARY_LABELS} active={primary.label} />
-      </Button>
+      {/* Desktop (`sm:` and up): the original equal-width three-slot row,
+          unchanged. */}
+      <div className={wrapperClasses}>
+        <SecondarySlot action={leftSecondary} labelCandidates={LEFT_SECONDARY_LABELS} Icon={RefreshCw} size={secondarySize} />
 
-      <SecondarySlot action={rightSecondary} labelCandidates={RIGHT_SECONDARY_LABELS} Icon={RotateCcw} size={rightSecondarySize} />
+        {primaryButton}
+
+        <SecondarySlot action={rightSecondary} labelCandidates={RIGHT_SECONDARY_LABELS} Icon={RotateCcw} size={secondarySize} />
+      </div>
     </div>
   );
 }

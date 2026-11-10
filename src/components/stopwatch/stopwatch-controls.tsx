@@ -37,9 +37,41 @@ type StopwatchControlsProps = {
 // Lap and Reset are secondary and only ever enabled when they're valid —
 // Reset specifically stays disabled while running, so an in-progress run
 // can never be discarded by accident (enforced again in the engine itself,
-// see src/lib/timing/stopwatch.ts). All three live inside one bordered
-// capsule so they read as a single instrument cluster rather than three
-// buttons floating independently near each other.
+// see src/lib/timing/stopwatch.ts). At `sm:` (640px) and up, all three live
+// inside one bordered capsule so they read as a single instrument cluster
+// rather than three buttons floating independently near each other.
+//
+// **Mobile overflow fix.** Below `sm:`, that one-row capsule — three
+// intrinsically-sized buttons with no `max-width`/wrapping — is wider than
+// a 320px viewport's available content width (confirmed via investigation;
+// 390px has just enough slack, 320px does not). Centered as a single unit,
+// the excess overflows symmetrically: the primary button stays visually
+// centered and visible, while Lap (left-most) and Reset (right-most) are
+// each clipped by the opposite viewport edge — exactly the reported
+// symptom. Below `sm:`, this now renders a separate, vertically-stacked
+// arrangement instead: the primary button alone, centered, with Lap and
+// Reset in their own centered row beneath it. This mirrors
+// `CountdownControls`'/`PomodoroControls`' identical mobile-overflow fix,
+// with one simplification those two files didn't have available: Lap and
+// Reset are always real, visible, natively-`disabled`-when-inapplicable
+// buttons with constant labels (never relabeled, unlike Countdown's right
+// slot or Pomodoro's secondary slots) — so neither the `StackedLabel`
+// stable-width trick nor an inert-placeholder slot is needed here; the
+// exact same `secondarySize`/`disabled` logic already used by the desktop
+// row is reused as-is in the mobile row, just rearranged.
+//
+// `hidden`/`flex sm:hidden` (two DOM blocks, not a CSS `order` toggle on
+// one shared block) for the same reason as those two files: tab order
+// follows DOM order, and `display: none` removes whichever block isn't
+// currently showing from both the accessibility tree and the tab order
+// entirely, so there's never a duplicate or mismatched focus stop at any
+// width. `StopwatchControls` is shared by the default page and both the
+// Digital and Analog Focus Workspaces (`size`/`cssGap` below) — the
+// `sm:`/`hidden` split applies uniformly regardless of which caller is
+// rendering, and the outer wrapper's margin (`wrapperMarginClass`/
+// `wrapperStyle`, unchanged) is applied exactly once, above both blocks,
+// so the Digital Workspace's live `cssGap` custom property keeps working
+// identically to before this fix.
 export function StopwatchControls({
   status,
   size = "default",
@@ -66,35 +98,56 @@ export function StopwatchControls({
   const wrapperMarginClass = cssGap ? "" : "mt-8";
   const wrapperStyle = cssGap ? { marginTop: `var(${DIGITAL_WORKSPACE_CSS_VARIABLES.controlsGap}, 32px)` } : undefined;
 
-  return (
-    <div
-      className={`${wrapperMarginClass} inline-flex items-center gap-1 rounded-full border border-border bg-surface p-2 shadow-sm`}
-      style={wrapperStyle}
+  // Shared by both arrangements below — status/label/icon/disabled logic
+  // above is unaffected by which one is currently visible.
+  const primaryButton = (
+    <Button onClick={primary.onClick} className={`rounded-full active:scale-95 ${primarySize}`}>
+      <primary.Icon className="h-5 w-5" aria-hidden="true" />
+      {primary.label}
+    </Button>
+  );
+  const lapButton = (
+    <Button
+      variant="ghost"
+      onClick={onLap}
+      disabled={!isRunning}
+      className={`rounded-full hover:bg-background active:scale-95 ${secondarySize}`}
     >
-      <Button
-        variant="ghost"
-        onClick={onLap}
-        disabled={!isRunning}
-        className={`rounded-full hover:bg-background active:scale-95 ${secondarySize}`}
-      >
-        <Flag className="h-4 w-4" aria-hidden="true" />
-        Lap
-      </Button>
+      <Flag className="h-4 w-4" aria-hidden="true" />
+      Lap
+    </Button>
+  );
+  const resetButton = (
+    <Button
+      variant="ghost"
+      onClick={onReset}
+      disabled={!isPaused}
+      className={`rounded-full hover:bg-background active:scale-95 ${secondarySize}`}
+    >
+      <RotateCcw className="h-4 w-4" aria-hidden="true" />
+      Reset
+    </Button>
+  );
 
-      <Button onClick={primary.onClick} className={`rounded-full active:scale-95 ${primarySize}`}>
-        <primary.Icon className="h-5 w-5" aria-hidden="true" />
-        {primary.label}
-      </Button>
+  return (
+    <div className={wrapperMarginClass} style={wrapperStyle}>
+      {/* Mobile (below `sm:`): primary button alone, centered; Lap/Reset in
+          their own centered row beneath it. */}
+      <div className="flex sm:hidden flex-col items-center gap-3">
+        {primaryButton}
+        <div className="flex items-center justify-center gap-2">
+          {lapButton}
+          {resetButton}
+        </div>
+      </div>
 
-      <Button
-        variant="ghost"
-        onClick={onReset}
-        disabled={!isPaused}
-        className={`rounded-full hover:bg-background active:scale-95 ${secondarySize}`}
-      >
-        <RotateCcw className="h-4 w-4" aria-hidden="true" />
-        Reset
-      </Button>
+      {/* Desktop (`sm:` and up): the original one-row bordered capsule,
+          unchanged. */}
+      <div className="hidden sm:inline-flex sm:items-center gap-1 rounded-full border border-border bg-surface p-2 shadow-sm">
+        {lapButton}
+        {primaryButton}
+        {resetButton}
+      </div>
     </div>
   );
 }

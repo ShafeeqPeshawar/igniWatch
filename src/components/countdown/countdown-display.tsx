@@ -2,6 +2,13 @@ import { formatCountdownTime, formatDurationForAnnouncement } from "@/lib/timing
 
 const PROGRESS_RADIUS = 92;
 const PROGRESS_CIRCUMFERENCE = 2 * Math.PI * PROGRESS_RADIUS;
+// Widened from the original 1.25 (too thin to read clearly) to ~5 — still
+// comfortably inside the circle's own radius (92 + half of 5 = 94.5, well
+// under the 100-unit viewBox edge), so neither stroke clips. The existing
+// background-track circle below already provided the "two concentric
+// strokes" structure; at 1.25 units it simply wasn't thick enough for
+// either ring to read clearly against the other.
+const PROGRESS_STROKE_WIDTH = 5;
 const URGENT_THRESHOLD_MS = 10_000;
 
 type CountdownDisplayProps = {
@@ -59,16 +66,37 @@ export function CountdownDisplay({
     <div
       className={`relative mx-auto flex aspect-square w-fit max-w-full items-center justify-center rounded-full ${paddingClasses}`}
     >
+      {/* Progress direction/behaviour is unchanged — this was already
+          correct and is preserved exactly: `dashOffset` alone (computed
+          above from the untouched `remainingFraction`) determines how
+          much of the circle is visible, and the `-rotate-90` on the
+          whole `<svg>` is what makes that visible arc start at 12
+          o'clock and drain clockwise as time elapses. Only the stroke
+          width and the two circles' colour-transition classes changed
+          below — no animation was added to `strokeDashoffset` itself,
+          deliberately: the value already updates smoothly at the shared
+          clock store's real tick rate (see docs/PERFORMANCE.md, "Timer
+          accuracy"), and a CSS/JS transition layered on top could lag or
+          overshoot the true remaining time across a pause/resume/reset,
+          which is exactly the "animation that creates inaccurate
+          progress" this component must avoid. */}
       <svg viewBox="0 0 200 200" aria-hidden="true" className="absolute inset-0 h-full w-full -rotate-90">
-        <circle cx="100" cy="100" r={PROGRESS_RADIUS} fill="none" strokeWidth="1.25" className="stroke-border" />
         <circle
           cx="100"
           cy="100"
           r={PROGRESS_RADIUS}
           fill="none"
-          strokeWidth="1.25"
+          strokeWidth={PROGRESS_STROKE_WIDTH}
+          className="stroke-border transition-colors duration-150"
+        />
+        <circle
+          cx="100"
+          cy="100"
+          r={PROGRESS_RADIUS}
+          fill="none"
+          strokeWidth={PROGRESS_STROKE_WIDTH}
           strokeLinecap="round"
-          className={`stroke-accent ${isUrgent ? "animate-pulse" : ""}`}
+          className={`stroke-accent transition-colors duration-150 ${isUrgent ? "animate-pulse" : ""}`}
           strokeDasharray={PROGRESS_CIRCUMFERENCE}
           strokeDashoffset={dashOffset}
         />
