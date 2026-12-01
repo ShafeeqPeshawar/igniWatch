@@ -104,10 +104,6 @@ function LiveCountdownReady({
         seconds.
       </p>
 
-      <Button as={Link} href="/countdown-timer" variant="ghost" className="mt-4">
-        Start your own countdown
-      </Button>
-
       <p className="sr-only" role="status" aria-live="polite">
         {announcement}
       </p>
