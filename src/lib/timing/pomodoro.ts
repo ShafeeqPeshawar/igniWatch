@@ -322,34 +322,51 @@ type StoredPlan = {
 
 export type ResolvedPlan = { presetId: PresetId; plan: PomodoroPlan };
 
-const DEFAULT_RESOLVED_PLAN: ResolvedPlan = { presetId: "classic", plan: CLASSIC_PLAN };
+export const DEFAULT_RESOLVED_PLAN: ResolvedPlan = { presetId: "classic", plan: CLASSIC_PLAN };
 
 /** Any malformed/unrecognized stored value falls back to Classic — never a broken or partial plan. */
 export function resolveStoredPlan(raw: string | null): ResolvedPlan {
   if (raw === null) return DEFAULT_RESOLVED_PLAN;
   try {
-    const parsed = JSON.parse(raw) as Partial<StoredPlan>;
-    if (parsed.presetId === "classic") return { presetId: "classic", plan: CLASSIC_PLAN };
-    if (parsed.presetId === "deep-work") return { presetId: "deep-work", plan: DEEP_WORK_PLAN };
-    if (
-      parsed.presetId === "custom" &&
-      typeof parsed.focusMs === "number" &&
-      typeof parsed.shortBreakMs === "number" &&
-      typeof parsed.longBreakMs === "number" &&
-      typeof parsed.focusSessionsTarget === "number"
-    ) {
-      return {
-        presetId: "custom",
-        plan: clampPlan({
-          focusMs: parsed.focusMs,
-          shortBreakMs: parsed.shortBreakMs,
-          longBreakMs: parsed.longBreakMs,
-          focusSessionsTarget: parsed.focusSessionsTarget,
-        }),
-      };
-    }
+    return resolveStoredPlanValue(JSON.parse(raw));
   } catch {
     // Malformed JSON — fall through to the default.
   }
   return DEFAULT_RESOLVED_PLAN;
+}
+
+/** Same as `resolveStoredPlan`, for an already-parsed value (the JSON preference store's resolver). */
+export function resolveStoredPlanValue(value: unknown): ResolvedPlan {
+  if (typeof value !== "object" || value === null) return DEFAULT_RESOLVED_PLAN;
+  const parsed = value as Partial<StoredPlan>;
+  if (parsed.presetId === "classic") return { presetId: "classic", plan: CLASSIC_PLAN };
+  if (parsed.presetId === "deep-work") return { presetId: "deep-work", plan: DEEP_WORK_PLAN };
+  if (
+    parsed.presetId === "custom" &&
+    typeof parsed.focusMs === "number" &&
+    typeof parsed.shortBreakMs === "number" &&
+    typeof parsed.longBreakMs === "number" &&
+    typeof parsed.focusSessionsTarget === "number"
+  ) {
+    return {
+      presetId: "custom",
+      plan: clampPlan({
+        focusMs: parsed.focusMs,
+        shortBreakMs: parsed.shortBreakMs,
+        longBreakMs: parsed.longBreakMs,
+        focusSessionsTarget: parsed.focusSessionsTarget,
+      }),
+    };
+  }
+  return DEFAULT_RESOLVED_PLAN;
+}
+
+/** Value equality for plans (stored plans are fresh objects, so identity can't be used). */
+export function plansEqual(a: PomodoroPlan, b: PomodoroPlan): boolean {
+  return (
+    a.focusMs === b.focusMs &&
+    a.shortBreakMs === b.shortBreakMs &&
+    a.longBreakMs === b.longBreakMs &&
+    a.focusSessionsTarget === b.focusSessionsTarget
+  );
 }

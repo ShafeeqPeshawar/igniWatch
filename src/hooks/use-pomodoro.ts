@@ -1,15 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
 import {
   beginNextPhase,
+  clampPlan,
   configurePlan,
   createPomodoroState,
+  DEFAULT_RESOLVED_PLAN,
   endSession,
   getRemainingMs,
   pausePomodoro,
+  plansEqual,
   resolveStoredAutoStart,
-  resolveStoredPlan,
+  resolveStoredPlanValue,
   restartSession,
   resumePomodoro,
   skipPhase,
@@ -18,6 +21,7 @@ import {
   type PomodoroPlan,
   type PomodoroState,
   type PresetId,
+  type ResolvedPlan,
 } from "@/lib/timing/pomodoro";
 import {
   idleClockSnapshot,
@@ -25,32 +29,54 @@ import {
   serverClockSnapshot,
   sharedClockStore,
 } from "@/lib/timing/clock-store";
+import { createPersistedJsonPreferenceStore } from "./persisted-json-preference-store";
+import { createPersistedPreferenceStore } from "./persisted-preference-store";
 
-const AUTO_START_STORAGE_KEY = "igniwatch-pomodoro-autostart";
-const PLAN_STORAGE_KEY = "igniwatch-pomodoro-plan";
+// Hydration-safe persisted preferences — the same useSyncExternalStore
+// pattern every other saved preference in this app uses (see
+// persisted-preference-store.ts). The server render and the client's
+// hydrating render both see the defaults (Classic, auto-start off); the
+// saved values arrive in the re-render straight after hydration. The
+// previous implementation read localStorage inside useState initializers,
+// so the hydrating render already used the saved values: a saved Custom
+// plan rendered the plan editor the server HTML didn't have (React
+// hydration error #418), and a saved Deep Work plan or auto-start "on"
+// silently left the server's Classic/Off markup on screen (React doesn't
+// patch mismatched attributes) while the engine used the saved plan.
+// Written only on explicit user action (selectPreset / toggleAutoStart),
+// keys and stored formats unchanged — existing saved preferences carry over.
 
-function readStoredAutoStart(): boolean {
-  if (typeof window === "undefined") return resolveStoredAutoStart(null);
-  try {
-    return resolveStoredAutoStart(window.localStorage.getItem(AUTO_START_STORAGE_KEY));
-  } catch {
-    return resolveStoredAutoStart(null);
-  }
-}
+// Stored flat ({ presetId, focusMs, ... }) — the existing on-disk format.
+type StoredPlanValue = { presetId: PresetId } & PomodoroPlan;
 
-function readStoredPlan(): { presetId: PresetId; plan: PomodoroPlan } {
-  if (typeof window === "undefined") return resolveStoredPlan(null);
-  try {
-    return resolveStoredPlan(window.localStorage.getItem(PLAN_STORAGE_KEY));
-  } catch {
-    return resolveStoredPlan(null);
-  }
-}
+const flatten = ({ presetId, plan }: ResolvedPlan): StoredPlanValue => ({ presetId, ...plan });
+
+const planStore = createPersistedJsonPreferenceStore<StoredPlanValue>(
+  "igniwatch-pomodoro-plan",
+  (raw) => flatten(resolveStoredPlanValue(raw)),
+  flatten(DEFAULT_RESOLVED_PLAN),
+);
+const autoStartStore = createPersistedPreferenceStore<"on" | "off">(
+  "igniwatch-pomodoro-autostart",
+  (raw) => (resolveStoredAutoStart(raw) ? "on" : "off"),
+  "off",
+);
 
 export function usePomodoro() {
-  const [{ presetId, plan }, setStoredPlan] = useState(readStoredPlan);
+  const [stored, commitPlan] = planStore.useStoredValue();
+  const { presetId, ...plan } = stored;
+  const [autoStartValue, commitAutoStart] = autoStartStore.useStoredValue();
+  const autoStart = autoStartValue === "on";
   const [state, setState] = useState<PomodoroState>(() => createPomodoroState(plan));
-  const [autoStart, setAutoStartState] = useState<boolean>(readStoredAutoStart);
+
+  // Before a session starts, the engine follows the saved plan — this is
+  // how the plan restored right after hydration (or a preset the user
+  // picks) reaches it. Adjusted during render, like the tick below;
+  // value-compared, so it settles after one update. Never touches a
+  // session in progress.
+  if (state.status === "configuring" && !plansEqual(state.plan, plan)) {
+    setState(configurePlan(state, plan));
+  }
 
   const isRunning = state.status === "running";
 
@@ -59,22 +85,6 @@ export function usePomodoro() {
     isRunning ? sharedClockStore.getSnapshot : idleClockSnapshot,
     serverClockSnapshot,
   );
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(AUTO_START_STORAGE_KEY, autoStart ? "on" : "off");
-    } catch {
-      // Storage unavailable — the preference just won't persist across visits.
-    }
-  }, [autoStart]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify({ presetId, ...plan }));
-    } catch {
-      // Same graceful degradation as above.
-    }
-  }, [presetId, plan]);
 
   // Same "adjust state during render" pattern as useCountdown — tickPomodoro
   // returns the *same* object reference when nothing has changed (whether
@@ -87,10 +97,13 @@ export function usePomodoro() {
     setState(tickedState);
   }
 
-  const selectPreset = useCallback((id: PresetId, presetPlan: PomodoroPlan) => {
-    setStoredPlan({ presetId: id, plan: presetPlan });
-    setState((s) => configurePlan(s, presetPlan));
-  }, []);
+  // The engine picks the new plan up via the render-time sync above.
+  const selectPreset = useCallback(
+    (id: PresetId, presetPlan: PomodoroPlan) => {
+      commitPlan({ presetId: id, ...clampPlan(presetPlan) });
+    },
+    [commitPlan],
+  );
 
   const start = useCallback(() => {
     const timestamp = Date.now();
@@ -124,7 +137,7 @@ export function usePomodoro() {
     setState((s) => restartSession(s, timestamp));
   }, []);
 
-  const toggleAutoStart = useCallback(() => setAutoStartState((value) => !value), []);
+  const toggleAutoStart = useCallback(() => commitAutoStart(autoStart ? "off" : "on"), [autoStart, commitAutoStart]);
 
   return {
     status: tickedState.status,
