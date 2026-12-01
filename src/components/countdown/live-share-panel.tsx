@@ -1,29 +1,36 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Check, Copy, Radio, ScanLine, X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Check, Copy, Loader2, Radio, ScanLine, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { QrCodeImage } from "@/components/live-share/qr-code-image";
-import type { LiveShareStatus } from "@/hooks/use-live-countdown-share";
-
+import type { LiveShareStatus, LiveShareStopState } from "@/hooks/use-live-countdown-share";
 type LiveSharePanelProps = {
-  /** Whether the countdown is in a state worth sharing (running or paused). */
+  /** Whether the timer is in a state worth sharing (Countdown: running/paused; Pomodoro: a running/paused long break). */
   canShare: boolean;
   status: LiveShareStatus;
   url: string | null;
   error: string | null;
   syncFailing: boolean;
+  /** Progress of the owner's Stop sharing request. */
+  stopState: LiveShareStopState;
   onShare: () => void;
   onStopSharing: () => void;
 };
 
 /**
- * "Share live timer" — the entry point (a quiet secondary action under
- * the controls) and, once shared, a compact panel with a locally
- * generated QR code, the read-only link, Copy, and Stop sharing. The QR
- * only exists while the share is active: Stop sharing (or expiry) swaps
- * the whole panel back to the entry button. All timer controls stay on this device;
- * the link only ever grants a read-only view.
+ * The live-share UI shared by Countdown and Pomodoro: the "Share live
+ * timer" entry point and, once shared, a panel with a locally generated
+ * QR code, the read-only link, Copy link, and Stop sharing.
+ *
+ * Stop sharing waits for the server (see useLiveCountdownShare): while
+ * the request is pending the button reads "Stopping sharing…" and ignores
+ * further clicks/key presses (aria-disabled rather than `disabled`, so
+ * keyboard focus isn't dropped mid-request); on failure the panel stays,
+ * with an error, and the button can be used again; only on success do the
+ * QR code and link disappear and "Sharing stopped" appear in a status
+ * message outside the panel. All timer controls stay on this device; the
+ * link only ever grants a read-only view.
  */
 export function LiveSharePanel({
   canShare,
@@ -31,11 +38,14 @@ export function LiveSharePanel({
   url,
   error,
   syncFailing,
+  stopState,
   onShare,
   onStopSharing,
 }: LiveSharePanelProps) {
   const [copied, setCopied] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const shareEntryRef = useRef<HTMLDivElement>(null);
+  const statusRef = useRef<HTMLParagraphElement>(null);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(
@@ -44,6 +54,17 @@ export function LiveSharePanel({
     },
     [],
   );
+
+  // The Stop sharing button unmounts on success; if it had focus, focus
+  // would fall to <body>. Move it somewhere sensible instead — the Share
+  // button when sharing is offered again, otherwise the status message.
+  // Never steals focus from anything else the user has moved to.
+  useEffect(() => {
+    if (status !== "stopped") return;
+    const focused = document.activeElement;
+    if (focused !== null && focused !== document.body) return;
+    (shareEntryRef.current?.querySelector("button") ?? statusRef.current)?.focus();
+  }, [status]);
 
   const handleCopy = async () => {
     if (url === null) return;
@@ -64,26 +85,24 @@ export function LiveSharePanel({
     copiedTimerRef.current = setTimeout(() => setCopied(false), 2000);
   };
 
+  const isStopping = stopState === "stopping";
+  const handleStop = () => {
+    if (isStopping) return; // the hook also guards against duplicates
+    onStopSharing();
+  };
+
+  let content: ReactNode = null;
+
   if (status === "active" && url !== null) {
-    return (
+    content = (
       <div className="mt-8 w-full max-w-md rounded-2xl border border-border bg-surface p-4 shadow-sm">
-        <div className="flex items-center justify-between gap-3">
-          <p className="flex items-center gap-2 text-sm font-medium text-foreground">
-            <span className="relative flex h-2.5 w-2.5" aria-hidden="true">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60 motion-reduce:animate-none" />
-              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-accent" />
-            </span>
-            Live link active
-          </p>
-          <button
-            type="button"
-            onClick={onStopSharing}
-            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-foreground-muted transition-colors duration-150 hover:text-foreground"
-          >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-            Stop sharing
-          </button>
-        </div>
+        <p className="flex items-center gap-2 text-sm font-medium text-foreground">
+          <span className="relative flex h-2.5 w-2.5" aria-hidden="true">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60 motion-reduce:animate-none" />
+            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-accent" />
+          </span>
+          Live link active
+        </p>
 
         {/* QR + link. Stacked and centred on phones; side by side from
             `sm:`. The QR encodes the exact same `url` string the input
@@ -124,32 +143,78 @@ export function LiveSharePanel({
           </div>
         </div>
 
-        <p className="mt-3 text-xs text-foreground-muted" role="status" aria-live="polite">
-          {syncFailing
-            ? "Can't reach the server — viewers may be out of date. Retrying…"
-            : "Anyone with this link can watch, but only you can control the timer."}
-        </p>
+        <div className="mt-4 flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs text-foreground-muted" role="status" aria-live="polite">
+            {syncFailing
+              ? "Can't reach the server — viewers may be out of date. Retrying…"
+              : "Anyone with this link can watch, but only you can control the timer."}
+          </p>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={handleStop}
+            aria-disabled={isStopping ? "true" : undefined}
+            aria-busy={isStopping ? "true" : undefined}
+            className={`w-full shrink-0 sm:w-auto ${isStopping ? "cursor-wait opacity-60" : ""}`}
+          >
+            {isStopping ? (
+              <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+            ) : (
+              <X className="h-4 w-4" aria-hidden="true" />
+            )}
+            {isStopping ? "Stopping sharing…" : "Stop sharing"}
+          </Button>
+        </div>
+
+        {stopState === "failed" && (
+          <p className="mt-3 text-xs font-medium text-foreground" role="alert">
+            Couldn’t confirm that sharing stopped. Try again.
+          </p>
+        )}
       </div>
     );
+  } else if (canShare) {
+    content = (
+      <div ref={shareEntryRef} className="mt-6 flex flex-col items-center gap-2">
+        <Button
+          variant="ghost"
+          onClick={onShare}
+          disabled={status === "creating"}
+          className="rounded-full"
+        >
+          <Radio className="h-4 w-4" aria-hidden="true" />
+          {status === "creating" ? "Creating link…" : "Share live timer"}
+        </Button>
+        {error !== null && (
+          <p className="text-xs text-foreground-muted" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+    );
+  } else if (status === "ended") {
+    content = <p className="mt-6 text-xs text-foreground-muted">The live link has expired.</p>;
   }
 
-  if (!canShare) {
-    return status === "ended" ? (
-      <p className="mt-6 text-xs text-foreground-muted">The live link has expired.</p>
-    ) : null;
-  }
-
+  // `data-keyboard-shortcuts="off"` (see lib/dom/is-shortcut-exempt-target.ts):
+  // the timer page's global single-key shortcuts (Space = Start/Pause) skip key presses that start in here,
+  // so Space and Enter press the focused sharing button — Space on "Stop
+  // sharing" stops sharing, it doesn't pause the timer. `contents` keeps
+  // this wrapper out of the layout.
   return (
-    <div className="mt-6 flex flex-col items-center gap-2">
-      <Button variant="ghost" onClick={onShare} disabled={status === "creating"} className="rounded-full">
-        <Radio className="h-4 w-4" aria-hidden="true" />
-        {status === "creating" ? "Creating link…" : "Share live timer"}
-      </Button>
-      {error !== null && (
-        <p className="text-xs text-foreground-muted" role="alert">
-          {error}
-        </p>
-      )}
+    <div data-keyboard-shortcuts="off" className="contents">
+      {content}
+      {/* Outside the panel, and always mounted so screen readers announce
+          the change. Empty (and visually hidden) until a stop succeeds. */}
+      <p
+        ref={statusRef}
+        tabIndex={-1}
+        role="status"
+        aria-live="polite"
+        className={status === "stopped" ? "mt-3 text-sm font-medium text-foreground outline-none" : "sr-only"}
+      >
+        {status === "stopped" ? "Sharing stopped" : ""}
+      </p>
     </div>
   );
 }

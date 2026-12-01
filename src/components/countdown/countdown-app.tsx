@@ -207,6 +207,7 @@ export function CountdownApp() {
           url={liveShare.share?.url ?? null}
           error={liveShare.error}
           syncFailing={liveShare.syncFailing}
+          stopState={liveShare.stopState}
           onShare={liveShare.startSharing}
           onStopSharing={liveShare.stopSharing}
         />

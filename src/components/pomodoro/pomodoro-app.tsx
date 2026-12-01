@@ -275,6 +275,7 @@ export function PomodoroApp() {
           url={longBreakShare.share?.url ?? null}
           error={longBreakShare.error}
           syncFailing={longBreakShare.syncFailing}
+          stopState={longBreakShare.stopState}
           onShare={longBreakShare.startSharing}
           onStopSharing={longBreakShare.stopSharing}
         />

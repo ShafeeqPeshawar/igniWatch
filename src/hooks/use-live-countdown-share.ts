@@ -35,7 +35,10 @@ export type CountdownSyncInput = {
 
 type ActiveShare = { id: string; ownerToken: string; url: string };
 
-export type LiveShareStatus = "idle" | "creating" | "active" | "ended";
+/** "stopped" = the owner's Stop sharing succeeded (shown as "Sharing stopped"); "ended" = expired/removed on its own. */
+export type LiveShareStatus = "idle" | "creating" | "active" | "ended" | "stopped";
+
+export type LiveShareStopState = "idle" | "stopping" | "failed";
 
 const RETRY_DELAY_MS = 4000;
 
@@ -63,7 +66,11 @@ function toWirePayload(input: CountdownSyncInput, now: number) {
  * after a failure, with a strictly increasing revision so the server can
  * drop anything that arrives out of order.
  */
-function createSyncer(callbacks: { onFailingChange: (failing: boolean) => void; onEnded: () => void }) {
+function createSyncer(callbacks: {
+  onFailingChange: (failing: boolean) => void;
+  onEnded: () => void;
+  onStopped: () => void;
+}) {
   let active: ActiveShare | null = null;
   let latest: CountdownSyncInput | null = null;
   let revision = 1;
@@ -73,6 +80,14 @@ function createSyncer(callbacks: { onFailingChange: (failing: boolean) => void; 
   // True between unmount and (Strict Mode / Fast Refresh) remount: no
   // retries are scheduled for a component that's gone.
   let detached = false;
+  // True while the owner's Stop sharing request is pending: an update that
+  // races it and gets a 404 must not report "ended/expired" — the stop
+  // request's own outcome decides what the owner sees.
+  let stopping = false;
+  // True once the owner has asked to stop, even if that request's response
+  // was lost: a later 404 then means "the stop went through" — reported as
+  // stopped, not as an expired link.
+  let stopRequested = false;
 
   function clearRetry() {
     if (retryTimer !== null) clearTimeout(retryTimer);
@@ -100,9 +115,11 @@ function createSyncer(callbacks: { onFailingChange: (failing: boolean) => void; 
       });
       if (active !== share) return;
       if (response.status === 404 || response.status === 403 || response.status === 401) {
+        if (stopping) return;
         // Expired or deleted — nothing left to keep in sync.
         active = null;
-        callbacks.onEnded();
+        if (stopRequested) callbacks.onStopped();
+        else callbacks.onEnded();
         return;
       }
       // 409 = a newer revision already landed; not an error.
@@ -135,7 +152,16 @@ function createSyncer(callbacks: { onFailingChange: (failing: boolean) => void; 
     deactivate() {
       active = null;
       dirty = false;
+      stopping = false;
+      stopRequested = false;
       clearRetry();
+    },
+    setStopping(value: boolean) {
+      stopping = value;
+      if (value) stopRequested = true;
+    },
+    isStopping() {
+      return stopping;
     },
     flush,
     attach() {
@@ -160,6 +186,7 @@ export function useLiveCountdownShare(
   const [share, setShare] = useState<ActiveShare | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [syncFailing, setSyncFailing] = useState(false);
+  const [stopState, setStopState] = useState<LiveShareStopState>("idle");
 
   const [syncer] = useState(() =>
     createSyncer({
@@ -167,7 +194,15 @@ export function useLiveCountdownShare(
       onEnded: () => {
         setShare(null);
         setSyncFailing(false);
+        setStopState("idle");
         setStatus("ended");
+      },
+      onStopped: () => {
+        setShare(null);
+        setSyncFailing(false);
+        setError(null);
+        setStopState("idle");
+        setStatus("stopped");
       },
     }),
   );
@@ -205,6 +240,7 @@ export function useLiveCountdownShare(
     if (syncer.getActive() !== null || latest === null) return;
     setStatus("creating");
     setError(null);
+    setStopState("idle");
     try {
       const response = await fetch("/api/live/countdown", {
         method: "POST",
@@ -234,23 +270,37 @@ export function useLiveCountdownShare(
     }
   }, [syncer, timerType]);
 
+  // Stop sharing waits for the server. Until the DELETE succeeds the share
+  // stays active — link, QR code and syncing included — so the panel never
+  // claims a link is dead while viewers can still open it. On failure the
+  // panel stays and the owner can retry. `syncer.isStopping()` is the
+  // duplicate-request guard (synchronous, so a double click or repeated
+  // key press can't slip in before React re-renders).
   const stopSharing = useCallback(async () => {
     const active = syncer.getActive();
-    if (active === null) return;
-    syncer.deactivate();
-    setShare(null);
-    setSyncFailing(false);
-    setStatus("idle");
+    if (active === null || syncer.isStopping()) return;
+    syncer.setStopping(true);
+    setStopState("stopping");
     try {
-      await fetch(`/api/live/countdown/${active.id}`, {
+      const response = await fetch(`/api/live/countdown/${active.id}`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${active.ownerToken}` },
         cache: "no-store",
       });
+      // 204 also covers "already gone" (e.g. expired) — the link is dead either way.
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (syncer.getActive() !== active) return;
+      syncer.deactivate();
+      setShare(null);
+      setSyncFailing(false);
+      setError(null);
+      setStopState("idle");
+      setStatus("stopped");
     } catch {
-      // Best-effort: if this fails, the share still expires on its own.
+      syncer.setStopping(false);
+      setStopState("failed");
     }
   }, [syncer]);
 
-  return { status, share, error, syncFailing, startSharing, stopSharing };
+  return { status, share, error, syncFailing, startSharing, stopSharing, stopState };
 }

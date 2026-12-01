@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import type { CountdownStatus } from "@/lib/timing/countdown";
 import { isTypingTarget } from "@/lib/dom/is-typing-target";
+import { isShortcutExemptTarget } from "@/lib/dom/is-shortcut-exempt-target";
 
 type CountdownShortcutActions = {
   status: CountdownStatus;
@@ -25,6 +26,8 @@ export function useCountdownShortcuts({ status, start, pause, resume, reset, res
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (isTypingTarget(event.target)) return;
+      // e.g. the live-share panel: Space/Enter press its focused buttons instead.
+      if (isShortcutExemptTarget(event.target)) return;
 
       if (event.code === "Space") {
         event.preventDefault();
