@@ -74,6 +74,8 @@ export function useCountdown(initialDurationMs: number) {
     status: tickedState.status,
     durationMs: tickedState.durationMs,
     remainingMs: getRemainingMs(tickedState, now),
+    /** Local-clock deadline while running, else null — a stable value live sharing syncs on (remainingMs changes every frame). */
+    targetEndAt: tickedState.targetEndAt,
     configure,
     start,
     pause,

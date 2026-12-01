@@ -197,7 +197,7 @@ This file tracks feature-level scope and status as phases land. Update the statu
 
 | Feature | Status |
 |---|---|
-| Shareable / synchronized timers, QR access | Planned |
+| Shareable / synchronized timers, QR access | **Live Sharing Phase 1 (Countdown by link) implemented locally, automated + two-browser-context checks passing; not deployed, awaiting human review.** QR codes and Pomodoro sharing planned. See [ARCHITECTURE.md](ARCHITECTURE.md), "Live Sharing Phase 1" |
 | Embeddable clocks/timers | Planned |
 | Session statistics | Planned |
 | Accounts / cloud sync | Planned |

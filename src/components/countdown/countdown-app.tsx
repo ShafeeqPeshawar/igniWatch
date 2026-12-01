@@ -12,6 +12,8 @@ import { CountdownControls } from "./countdown-controls";
 import { DurationPresets } from "./duration-presets";
 import { DurationEditor } from "./duration-editor";
 import { SoundMenu } from "@/components/audio/sound-menu";
+import { useLiveCountdownShare } from "@/hooks/use-live-countdown-share";
+import { LiveSharePanel } from "./live-share-panel";
 
 const DEFAULT_DURATION_MS = 5 * 60_000;
 
@@ -22,6 +24,16 @@ export function CountdownApp() {
   const focusView = useFocusView(containerRef);
 
   useCountdownShortcuts(countdown);
+
+  // Live sharing: pushes each state change to the server while a share
+  // link is active. Runs regardless of focus view; only the panel's UI is
+  // hidden there.
+  const liveShare = useLiveCountdownShare({
+    status: countdown.status,
+    durationMs: countdown.durationMs,
+    targetEndAt: countdown.targetEndAt,
+    remainingMs: countdown.remainingMs,
+  });
 
   const announcement = useCountdownAnnouncement(countdown.status, countdown.remainingMs);
 
@@ -187,6 +199,18 @@ export function CountdownApp() {
         onReset={countdown.reset}
         onRestart={countdown.restart}
       />
+
+      {!focusView.isFocusView && (
+        <LiveSharePanel
+          canShare={countdown.status === "running" || countdown.status === "paused"}
+          status={liveShare.status}
+          url={liveShare.share?.url ?? null}
+          error={liveShare.error}
+          syncFailing={liveShare.syncFailing}
+          onShare={liveShare.startSharing}
+          onStopSharing={liveShare.stopSharing}
+        />
+      )}
 
       {/* Announces discrete state changes only (started/paused/completed/reset) —
           never the continuously ticking display. */}

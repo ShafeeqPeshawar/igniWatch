@@ -22,6 +22,9 @@
 
 # misc
 .DS_Store
+
+# Live-share file store (local runtime data, never committed)
+/.data/
 *.pem
 
 # debug

@@ -1,0 +1,213 @@
+"use client";
+
+import { useState, useSyncExternalStore } from "react";
+import Link from "next/link";
+import { CheckCircle2, Loader2, Pause, RotateCcw, WifiOff } from "lucide-react";
+import { CountdownDisplay } from "@/components/countdown/countdown-display";
+import { Button } from "@/components/ui/button";
+import { useLiveCountdownViewer } from "@/hooks/use-live-countdown-viewer";
+import {
+  getViewerFinishAt,
+  getViewerRemainingMs,
+  type LiveCountdownSnapshot,
+} from "@/lib/live-share/live-countdown";
+import {
+  idleClockSnapshot,
+  idleClockSubscribe,
+  serverClockSnapshot,
+  sharedClockStore,
+} from "@/lib/timing/clock-store";
+
+/**
+ * The read-only page a share link opens. Deliberately has no controls of
+ * any kind — the API it reads from is GET-only for anyone without the
+ * owner token.
+ */
+export function LiveCountdownViewer({ id }: { id: string }) {
+  const state = useLiveCountdownViewer(id);
+
+  return (
+    <section
+      aria-label="Live countdown"
+      className="mx-auto flex w-full max-w-xl flex-col items-center px-4 pb-12 pt-10 sm:px-6 sm:pt-16"
+    >
+      {state.kind === "loading" && (
+        <p className="mt-24 flex items-center gap-2 text-sm text-foreground-muted" role="status">
+          <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          Connecting to live timer…
+        </p>
+      )}
+
+      {state.kind === "not-found" && (
+        <Unavailable
+          title="This live timer isn't available"
+          body="It may have been stopped by the person sharing it, or it has expired."
+        />
+      )}
+
+      {state.kind === "error" && (
+        <Unavailable
+          title="Can't reach igniWatch"
+          body="Check your connection — this page will keep trying while it's open."
+        />
+      )}
+
+      {state.kind === "ready" && (
+        <LiveCountdownReady snapshot={state.snapshot} clockOffsetMs={state.clockOffsetMs} stale={state.stale} />
+      )}
+    </section>
+  );
+}
+
+function LiveCountdownReady({
+  snapshot,
+  clockOffsetMs,
+  stale,
+}: {
+  snapshot: LiveCountdownSnapshot;
+  clockOffsetMs: number;
+  stale: boolean;
+}) {
+  const isRunning = snapshot.status === "running";
+  const now = useSyncExternalStore(
+    isRunning ? sharedClockStore.subscribe : idleClockSubscribe,
+    isRunning ? sharedClockStore.getSnapshot : idleClockSnapshot,
+    serverClockSnapshot,
+  );
+
+  const remainingMs = getViewerRemainingMs(snapshot, now, clockOffsetMs);
+  // A running countdown that has hit zero locally is complete even before
+  // the next poll confirms it.
+  const isCompleted = snapshot.status === "completed" || (isRunning && remainingMs <= 0);
+  const finishAt = isCompleted ? null : getViewerFinishAt(snapshot, clockOffsetMs);
+  const effectiveStatus = isCompleted ? "completed" : snapshot.status;
+
+  const announcement = useStatusAnnouncement(effectiveStatus);
+
+  return (
+    <>
+      <div className="flex items-center gap-2">
+        <h1 className="text-sm font-medium uppercase tracking-wide text-accent">Live countdown</h1>
+        <LiveBadge stale={stale} />
+      </div>
+
+      <div className="mt-3 flex min-h-8 items-center justify-center">
+        <StatusLine status={effectiveStatus} finishAt={finishAt} now={now} />
+      </div>
+
+      <div className="mt-4 w-full">
+        <CountdownDisplay remainingMs={remainingMs} durationMs={snapshot.durationMs} isCompleted={isCompleted} />
+      </div>
+
+      <p className="mt-10 max-w-sm text-center text-xs text-foreground-muted">
+        View only — the timer is controlled from the device that shared it. Changes appear here within a few
+        seconds.
+      </p>
+
+      <Button as={Link} href="/countdown-timer" variant="ghost" className="mt-4">
+        Start your own countdown
+      </Button>
+
+      <p className="sr-only" role="status" aria-live="polite">
+        {announcement}
+      </p>
+    </>
+  );
+}
+
+function LiveBadge({ stale }: { stale: boolean }) {
+  if (stale) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[11px] font-medium text-foreground-muted">
+        <WifiOff className="h-3 w-3" aria-hidden="true" />
+        Reconnecting
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/30 px-2 py-0.5 text-[11px] font-medium text-accent">
+      <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
+        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60 motion-reduce:animate-none" />
+        <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-accent" />
+      </span>
+      Live
+    </span>
+  );
+}
+
+function StatusLine({
+  status,
+  finishAt,
+  now,
+}: {
+  status: LiveCountdownSnapshot["status"];
+  finishAt: number | null;
+  now: number;
+}) {
+  if (status === "completed") {
+    return (
+      <p className="flex animate-[completion-in_400ms_ease-out] items-center gap-1.5 text-base font-semibold text-accent">
+        <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+        Time&apos;s up
+      </p>
+    );
+  }
+  if (status === "paused") {
+    return (
+      <p className="flex items-center gap-1.5 text-sm font-medium text-foreground-muted">
+        <Pause className="h-4 w-4" aria-hidden="true" />
+        Paused
+      </p>
+    );
+  }
+  if (status === "configuring") {
+    return (
+      <p className="flex items-center gap-1.5 text-sm font-medium text-foreground-muted">
+        <RotateCcw className="h-4 w-4" aria-hidden="true" />
+        Reset — waiting for it to start
+      </p>
+    );
+  }
+  return finishAt !== null ? (
+    <p className="text-sm text-foreground-muted">
+      Finishes at <span className="font-medium tabular-nums text-foreground">{formatFinishTime(finishAt, now)}</span>
+    </p>
+  ) : null;
+}
+
+function formatFinishTime(finishAt: number, now: number): string {
+  const finish = new Date(finishAt);
+  const sameDay = finish.toDateString() === new Date(now).toDateString();
+  return new Intl.DateTimeFormat(undefined, {
+    weekday: sameDay ? undefined : "short",
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+  }).format(finish);
+}
+
+function Unavailable({ title, body }: { title: string; body: string }) {
+  return (
+    <div className="mt-20 flex flex-col items-center gap-3 text-center">
+      <h1 className="text-xl font-semibold text-foreground">{title}</h1>
+      <p className="max-w-sm text-sm text-foreground-muted">{body}</p>
+      <Button as={Link} href="/countdown-timer" variant="secondary" className="mt-3">
+        Open the Countdown Timer
+      </Button>
+    </div>
+  );
+}
+
+// Announces discrete status changes only — never the ticking time.
+function useStatusAnnouncement(status: string) {
+  const [announcement, setAnnouncement] = useState("");
+  const [previousStatus, setPreviousStatus] = useState(status);
+  if (status !== previousStatus) {
+    setPreviousStatus(status);
+    if (status === "running") setAnnouncement("Running");
+    else if (status === "paused") setAnnouncement("Paused");
+    else if (status === "completed") setAnnouncement("Time's up");
+    else setAnnouncement("Timer reset");
+  }
+  return announcement;
+}
