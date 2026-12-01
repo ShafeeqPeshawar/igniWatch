@@ -3,20 +3,23 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { safeGetItem, safeSetItem } from "@/lib/storage/local-storage";
 
-export type StopwatchDisplayMode = "digital" | "analog";
+/** "minimalist": large digits only — no sweep ring, no dial. */
+export type StopwatchDisplayMode = "digital" | "analog" | "minimalist";
 
 const DISPLAY_MODE_STORAGE_KEY = "igniwatch-stopwatch-display-mode";
 
 /**
- * Digital is the safe fallback for anything that isn't exactly the
- * literal "analog" — missing, malformed, or unrecognized values all
- * resolve the same way, matching the single-branch fallback convention
- * `resolveStoredAutoStart` (lib/timing/pomodoro.ts) already established
- * for a comparable two-value preference: pure, no React, unit tested
- * directly (see use-stopwatch-display-mode.test.ts).
+ * Digital is the safe fallback for anything that isn't exactly one of
+ * the other literal values — missing, malformed, or unrecognized values
+ * all resolve the same way, matching the single-branch fallback
+ * convention `resolveStoredAutoStart` (lib/timing/pomodoro.ts) already
+ * established: pure, no React, unit tested directly (see
+ * use-stopwatch-display-mode.test.ts).
  */
 export function resolveStoredDisplayMode(raw: string | null): StopwatchDisplayMode {
-  return raw === "analog" ? "analog" : "digital";
+  if (raw === "analog") return "analog";
+  if (raw === "minimalist") return "minimalist";
+  return "digital";
 }
 
 /**

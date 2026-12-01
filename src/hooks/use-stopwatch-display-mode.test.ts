@@ -14,9 +14,15 @@ describe("resolveStoredDisplayMode", () => {
     expect(resolveStoredDisplayMode("analog")).toBe("analog");
   });
 
+  it("resolves the literal \"minimalist\" to minimalist", () => {
+    expect(resolveStoredDisplayMode("minimalist")).toBe("minimalist");
+  });
+
   it("falls back to digital for any malformed or unrecognized value", () => {
     expect(resolveStoredDisplayMode("")).toBe("digital");
     expect(resolveStoredDisplayMode("ANALOG")).toBe("digital");
+    expect(resolveStoredDisplayMode("Minimalist")).toBe("digital");
+    expect(resolveStoredDisplayMode("minimal")).toBe("digital");
     expect(resolveStoredDisplayMode("precision")).toBe("digital");
     expect(resolveStoredDisplayMode("{}")).toBe("digital");
   });

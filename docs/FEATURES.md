@@ -33,6 +33,7 @@ This file tracks feature-level scope and status as phases land. Update the statu
 | Ring/digit composition refined (no mobile overlap) | Done — see [UI-UX.md](UI-UX.md) |
 | Supporting content reduced to essentials | Done — see [SEO.md](SEO.md) |
 | Analog stopwatch face | Done — Phase 6B/6C (Digital/Analog mode toggle, "Precision" face); human-reviewed and approved across three refinement rounds; see [ROADMAP.md](ROADMAP.md) |
+| Minimalist stopwatch face | **Implemented locally; automated + browser checks passing, awaiting human review.** A third option in the Digital / Analog / Minimalist display selector: large fluid elapsed-time digits (hundredths smaller and muted), no sweep ring. Saved with the same hydration-safe display-mode preference (`"minimalist"`; anything unrecognized still falls back to Digital). Focus view uses the plain centred layout (the Focus Workspaces stay Digital/Analog-only). Controls, laps, shortcuts and live sharing unchanged |
 
 ## Phase 3 — Countdown Timer (complete)
 

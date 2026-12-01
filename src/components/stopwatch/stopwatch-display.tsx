@@ -55,6 +55,13 @@ export function StopwatchDisplay({
     );
   }
 
+  // Before the `size === "focus"` branch below: that one is the Digital
+  // Focus *Workspace* renderer, which depends on CSS variables only the
+  // workspace defines. Minimalist uses the plain centred focus view.
+  if (mode === "minimalist") {
+    return <MinimalistStopwatchDisplay elapsedMs={elapsedMs} size={size} />;
+  }
+
   if (size === "focus") {
     return <DigitalFocusWorkspaceDisplay elapsedMs={elapsedMs} />;
   }
@@ -92,6 +99,41 @@ export function StopwatchDisplay({
         {formatStopwatchTime(elapsedMs)}
       </p>
     </div>
+  );
+}
+
+// The Minimalist face: the elapsed time alone, as large as the column
+// allows — no sweep ring, no dial, no frame. `MM:SS` (or `H:MM:SS`) is the
+// hero; the hundredths sit at half size in the muted colour, so the
+// ever-changing digits don't compete with the reading itself. One element,
+// one text node per part: its textContent is exactly
+// formatStopwatchTime's output, and the aria-label is the same spoken
+// duration every other face uses.
+//
+// Sizing is fluid (a viewport-relative clamp) rather than stepped per
+// breakpoint, with the caps derived from the space available: the
+// embedded column is max-w-xl minus padding (≈528px), and at the cap even
+// an hours reading ("9:59:59.99", ≈5.1em wide in the mono display face)
+// still fits. Arbitrary-value utility classes, not inline styles, so the
+// production CSP (`style-src 'self'`) is unaffected.
+const MINIMALIST_SIZE_CLASSES: Record<"default" | "focus", string> = {
+  default: "text-[length:clamp(3rem,16vw,6.25rem)] py-8 sm:py-12",
+  focus: "text-[length:clamp(3.5rem,18vw,12rem)] py-6",
+};
+
+function MinimalistStopwatchDisplay({ elapsedMs, size }: { elapsedMs: number; size: "default" | "focus" }) {
+  const formatted = formatStopwatchTime(elapsedMs);
+  const split = formatted.lastIndexOf(".");
+  const main = formatted.slice(0, split);
+  const hundredths = formatted.slice(split);
+  return (
+    <p
+      className={`relative mx-auto max-w-full whitespace-nowrap text-center font-display leading-none tabular-nums text-foreground ${MINIMALIST_SIZE_CLASSES[size]}`}
+      aria-label={formatDurationForAnnouncement(elapsedMs)}
+    >
+      {main}
+      <span className="text-[0.5em] text-foreground-muted">{hundredths}</span>
+    </p>
   );
 }
 
