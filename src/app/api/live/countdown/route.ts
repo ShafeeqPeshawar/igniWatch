@@ -5,20 +5,29 @@ import {
   parseLiveTimerType,
   toLiveCountdownSnapshot,
 } from "@/lib/live-share/live-countdown";
+import {
+  canCreateLiveStopwatchShare,
+  createLiveStopwatchRecord,
+  parseLiveStopwatchUpdate,
+  toLiveStopwatchSnapshot,
+} from "@/lib/live-share/live-stopwatch";
 import { errorResponse, jsonResponse, readJsonBody } from "@/lib/live-share/live-share-http";
 import { getLiveShareStore, maybeSweepExpiredLiveShares } from "@/lib/live-share/live-share-store";
 import { generateLiveShareId, generateOwnerToken, hashOwnerToken } from "@/lib/live-share/live-share-tokens";
 import { getLiveShareCreateRateLimiter, resolveClientKey } from "@/lib/live-share/rate-limit";
 
 /**
- * POST /api/live/countdown — creates a live share for the caller's
- * current countdown. Returns the public id (for the link) and a separate
- * owner token, which is the only credential that can ever change it.
+ * POST /api/live/countdown — creates a live share (Countdown Timer,
+ * Pomodoro long break, or — with `timerType: "stopwatch"` — Stopwatch).
+ * Returns the public id (for the link) and a separate owner token, which
+ * is the only credential that can ever change it. (The path predates the
+ * other timer types; it's internal and kept so existing links and
+ * clients keep working.)
  */
 export async function POST(request: Request) {
   // Checked before anything else (including body parsing), so a flood of
   // requests costs as little as possible. See rate-limit.ts for the
-  // per-client + global design.
+  // per-client + global design. Shared by every timer type.
   const decision = getLiveShareCreateRateLimiter().consume(
     resolveClientKey(request.headers.get("x-forwarded-for")),
     Date.now(),
@@ -32,30 +41,39 @@ export async function POST(request: Request) {
   const body = await readJsonBody(request);
   if (!body.ok) return errorResponse(body.status, body.error);
 
-  const parsed = parseLiveCountdownUpdate(body.value, { requireRevision: false });
-  if (!parsed.ok) return errorResponse(400, parsed.error);
-  const timerType = parseLiveTimerType(body.value);
-  if (!timerType.ok) return errorResponse(400, timerType.error);
-  if (!canCreateLiveShare(timerType.value, parsed.value)) {
-    return errorResponse(400, "A long break can only be shared while it is running or paused.");
-  }
-
   const now = Date.now();
   const ownerToken = generateOwnerToken();
-  const record = createLiveCountdownRecord({
-    id: generateLiveShareId(),
-    ownerTokenHash: hashOwnerToken(ownerToken),
-    update: parsed.value,
-    serverNow: now,
-    timerType: timerType.value,
-  });
+  const ownerTokenHash = hashOwnerToken(ownerToken);
+  const id = generateLiveShareId();
+  const isStopwatch =
+    typeof body.value === "object" && body.value !== null && (body.value as { timerType?: unknown }).timerType === "stopwatch";
 
-  const store = getLiveShareStore();
-  await store.create(record);
+  let response: { record: { id: string; revision: number }; snapshot: unknown };
+  if (isStopwatch) {
+    const parsed = parseLiveStopwatchUpdate(body.value, { requireRevision: false });
+    if (!parsed.ok) return errorResponse(400, parsed.error);
+    if (!canCreateLiveStopwatchShare(parsed.value)) {
+      return errorResponse(400, "A stopwatch can only be shared while it is running or paused.");
+    }
+    const record = createLiveStopwatchRecord({ id, ownerTokenHash, update: parsed.value, serverNow: now });
+    await getLiveShareStore().create(record);
+    response = { record, snapshot: toLiveStopwatchSnapshot(record, now) };
+  } else {
+    const parsed = parseLiveCountdownUpdate(body.value, { requireRevision: false });
+    if (!parsed.ok) return errorResponse(400, parsed.error);
+    const timerType = parseLiveTimerType(body.value);
+    if (!timerType.ok) return errorResponse(400, timerType.error);
+    if (!canCreateLiveShare(timerType.value, parsed.value)) {
+      return errorResponse(400, "A long break can only be shared while it is running or paused.");
+    }
+    const record = createLiveCountdownRecord({ id, ownerTokenHash, update: parsed.value, serverNow: now, timerType: timerType.value });
+    await getLiveShareStore().create(record);
+    response = { record, snapshot: toLiveCountdownSnapshot(record, now) };
+  }
+
   maybeSweepExpiredLiveShares(now);
-
   return jsonResponse(
-    { id: record.id, ownerToken, revision: record.revision, snapshot: toLiveCountdownSnapshot(record, now) },
+    { id: response.record.id, ownerToken, revision: response.record.revision, snapshot: response.snapshot },
     201,
   );
 }

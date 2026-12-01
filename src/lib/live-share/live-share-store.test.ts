@@ -87,6 +87,7 @@ describe("file live share store", () => {
     await Promise.all(
       Array.from({ length: 10 }, () =>
         store.update(record.id, T0, (current) => {
+          if (current.kind !== "countdown") return null;
           const result = applyLiveCountdownUpdate(
             current,
             { status: "paused", durationMs: 60_000, remainingMs: 1000, revision: current.revision + 1 },

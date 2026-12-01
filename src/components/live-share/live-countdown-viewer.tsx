@@ -2,8 +2,10 @@
 
 import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { CheckCircle2, Loader2, Pause, RotateCcw, WifiOff } from "lucide-react";
+import { CheckCircle2, Loader2, Pause, Play, RotateCcw, WifiOff } from "lucide-react";
 import { CountdownDisplay } from "@/components/countdown/countdown-display";
+import { StopwatchDisplay } from "@/components/stopwatch/stopwatch-display";
+import { getViewerElapsedMs, type LiveStopwatchSnapshot } from "@/lib/live-share/live-stopwatch";
 import { Button } from "@/components/ui/button";
 import { useLiveCountdownViewer } from "@/hooks/use-live-countdown-viewer";
 import {
@@ -23,12 +25,12 @@ import {
  * any kind — the API it reads from is GET-only for anyone without the
  * owner token.
  */
-export function LiveCountdownViewer({ id }: { id: string }) {
+export function LiveCountdownViewer({ id, label = "Live countdown" }: { id: string; label?: string }) {
   const state = useLiveCountdownViewer(id);
 
   return (
     <section
-      aria-label="Live countdown"
+      aria-label={label}
       className="mx-auto flex w-full max-w-xl flex-col items-center px-4 pb-12 pt-10 sm:px-6 sm:pt-16"
     >
       {state.kind === "loading" && (
@@ -52,10 +54,80 @@ export function LiveCountdownViewer({ id }: { id: string }) {
         />
       )}
 
-      {state.kind === "ready" && (
-        <LiveCountdownReady snapshot={state.snapshot} clockOffsetMs={state.clockOffsetMs} stale={state.stale} />
-      )}
+      {state.kind === "ready" &&
+        (state.snapshot.timerType === "stopwatch" ? (
+          <LiveStopwatchReady snapshot={state.snapshot} clockOffsetMs={state.clockOffsetMs} stale={state.stale} />
+        ) : (
+          <LiveCountdownReady snapshot={state.snapshot} clockOffsetMs={state.clockOffsetMs} stale={state.stale} />
+        ))}
     </section>
+  );
+}
+
+/**
+ * Stopwatch viewer: elapsed time rendered locally from the server-clock
+ * anchor (so a refresh, or the owner tab closing, never resets it) and
+ * whether it's running or paused. No laps — they stay with the owner.
+ */
+function LiveStopwatchReady({
+  snapshot,
+  clockOffsetMs,
+  stale,
+}: {
+  snapshot: LiveStopwatchSnapshot;
+  clockOffsetMs: number;
+  stale: boolean;
+}) {
+  const isRunning = snapshot.status === "running";
+  const now = useSyncExternalStore(
+    isRunning ? sharedClockStore.subscribe : idleClockSubscribe,
+    isRunning ? sharedClockStore.getSnapshot : idleClockSnapshot,
+    serverClockSnapshot,
+  );
+  const elapsedMs = getViewerElapsedMs(snapshot, now, clockOffsetMs);
+  const announcement = useStatusAnnouncement(snapshot.status, false);
+
+  return (
+    <>
+      <div className="flex items-center gap-2">
+        <h1 className="text-sm font-medium uppercase tracking-wide text-accent">Live stopwatch</h1>
+        <LiveBadge stale={stale} />
+      </div>
+
+      <div className="mt-3 flex min-h-8 items-center justify-center">
+        {snapshot.status === "running" && (
+          <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+            <Play className="h-4 w-4 text-accent" aria-hidden="true" />
+            Running
+          </p>
+        )}
+        {snapshot.status === "paused" && (
+          <p className="flex items-center gap-1.5 text-sm font-medium text-foreground-muted">
+            <Pause className="h-4 w-4" aria-hidden="true" />
+            Paused
+          </p>
+        )}
+        {snapshot.status === "idle" && (
+          <p className="flex items-center gap-1.5 text-sm font-medium text-foreground-muted">
+            <RotateCcw className="h-4 w-4" aria-hidden="true" />
+            Reset — waiting for it to start
+          </p>
+        )}
+      </div>
+
+      <div className="mt-4 w-full">
+        <StopwatchDisplay elapsedMs={elapsedMs} mode="digital" />
+      </div>
+
+      <p className="mt-10 max-w-sm text-center text-xs text-foreground-muted">
+        View only — the stopwatch is controlled from the device that shared it. Changes appear here within a few
+        seconds.
+      </p>
+
+      <p className="sr-only" role="status" aria-live="polite">
+        {announcement}
+      </p>
+    </>
   );
 }
 

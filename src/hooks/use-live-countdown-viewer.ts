@@ -4,11 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import {
   LIVE_SHARE_POLL_INTERVAL_MS,
   measureClockOffset,
-  parseLiveCountdownSnapshot,
   pickClockOffset,
   type ClockOffsetSample,
-  type LiveCountdownSnapshot,
 } from "@/lib/live-share/live-countdown";
+import { parseLiveShareSnapshot, type LiveShareSnapshot } from "@/lib/live-share/live-share-record";
 
 export type LiveCountdownViewerState =
   | { kind: "loading" }
@@ -16,7 +15,8 @@ export type LiveCountdownViewerState =
   | { kind: "error" }
   | {
       kind: "ready";
-      snapshot: LiveCountdownSnapshot;
+      /** Countdown/long-break or stopwatch — the viewer renders by `snapshot.timerType`. */
+      snapshot: LiveShareSnapshot;
       /** Server clock − this device's clock. */
       clockOffsetMs: number;
       /** True when the most recent poll failed (showing the last known state). */
@@ -71,7 +71,7 @@ export function useLiveCountdownViewer(id: string): LiveCountdownViewerState {
         }
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
-        const parsed = parseLiveCountdownSnapshot(await response.json());
+        const parsed = parseLiveShareSnapshot(await response.json());
         if (!parsed.ok) throw new Error(parsed.error);
 
         offsetRef.current = pickClockOffset(

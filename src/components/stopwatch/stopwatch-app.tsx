@@ -27,6 +27,8 @@ import { DisplayModeToggle } from "./display-mode-toggle";
 import { AnalogFaceSelector } from "@/components/analog/analog-face-selector";
 import { AnalogAccentSelector } from "@/components/analog/analog-accent-selector";
 import { WorkspaceWidget } from "@/components/workspace/workspace-widget";
+import { LiveSharePanel } from "@/components/countdown/live-share-panel";
+import { useLiveStopwatchShare } from "@/hooks/use-live-stopwatch-share";
 
 // A stable, module-level adapter (not recreated every render) between
 // `resolveDigitalWorkspacePresentationVariables`'s two-argument
@@ -61,6 +63,10 @@ export function StopwatchApp() {
   const workspaceBounds = useWorkspaceBounds(containerRef, isDigitalWorkspaceActive || isAnalogWorkspaceActive);
 
   useStopwatchShortcuts(stopwatch);
+
+  // Live sharing (elapsed time and running/paused only — laps stay here).
+  // Runs in every view; only the panel is hidden in focus view.
+  const liveShare = useLiveStopwatchShare(stopwatch);
 
   const announcement = useStopwatchAnnouncement(stopwatch.status, stopwatch.laps, stopwatch.elapsedMs);
 
@@ -205,6 +211,20 @@ export function StopwatchApp() {
             onReset={stopwatch.reset}
           />
         </>
+      )}
+
+      {/* Same panel as Countdown and Pomodoro (Copy link, QR, Stop sharing). */}
+      {!focusView.isFocusView && (
+        <LiveSharePanel
+          canShare={liveShare.canShare}
+          status={liveShare.status}
+          url={liveShare.share?.url ?? null}
+          error={liveShare.error}
+          syncFailing={liveShare.syncFailing}
+          stopState={liveShare.stopState}
+          onShare={liveShare.startSharing}
+          onStopSharing={liveShare.stopSharing}
+        />
       )}
 
       {!focusView.isFocusView && <ShortcutsHint />}

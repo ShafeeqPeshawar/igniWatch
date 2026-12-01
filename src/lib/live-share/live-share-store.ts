@@ -22,17 +22,13 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
-import {
-  isLiveCountdownRecordExpired,
-  isValidLiveShareId,
-  LIVE_SHARE_RETENTION_MS,
-  type LiveCountdownRecord,
-} from "./live-countdown";
+import { isValidLiveShareId, LIVE_SHARE_RETENTION_MS } from "./live-countdown";
+import { isLiveShareRecordExpired, isStoredLiveShareRecord, type LiveShareRecord } from "./live-share-record";
 
 export type LiveShareStore = {
-  create(record: LiveCountdownRecord): Promise<void>;
+  create(record: LiveShareRecord): Promise<void>;
   /** Null when missing or expired (expired records are deleted on read). */
-  get(id: string, now: number): Promise<LiveCountdownRecord | null>;
+  get(id: string, now: number): Promise<LiveShareRecord | null>;
   /**
    * Atomically reads, transforms, and writes one record. `mutate` returns
    * the record to store, or null to leave it unchanged. Resolves to the
@@ -41,8 +37,8 @@ export type LiveShareStore = {
   update(
     id: string,
     now: number,
-    mutate: (record: LiveCountdownRecord) => LiveCountdownRecord | null,
-  ): Promise<{ before: LiveCountdownRecord | null; after: LiveCountdownRecord | null }>;
+    mutate: (record: LiveShareRecord) => LiveShareRecord | null,
+  ): Promise<{ before: LiveShareRecord | null; after: LiveShareRecord | null }>;
   delete(id: string): Promise<void>;
   /** Deletes every expired record. Best-effort. */
   sweepExpired(now: number): Promise<number>;
@@ -68,20 +64,6 @@ async function renameWithRetry(from: string, to: string): Promise<void> {
   }
 }
 
-function isStoredRecord(value: unknown): value is LiveCountdownRecord {
-  if (typeof value !== "object" || value === null) return false;
-  const record = value as Partial<LiveCountdownRecord>;
-  return (
-    typeof record.id === "string" &&
-    record.kind === "countdown" &&
-    typeof record.ownerTokenHash === "string" &&
-    typeof record.updatedAt === "number" &&
-    typeof record.revision === "number" &&
-    typeof record.state === "object" &&
-    record.state !== null
-  );
-}
-
 export function createFileLiveShareStore(directory: string): LiveShareStore {
   const locks = new Map<string, Promise<unknown>>();
 
@@ -103,10 +85,10 @@ export function createFileLiveShareStore(directory: string): LiveShareStore {
     }
   }
 
-  async function readRecord(id: string): Promise<LiveCountdownRecord | null> {
+  async function readRecord(id: string): Promise<LiveShareRecord | null> {
     try {
       const parsed: unknown = JSON.parse(await fs.readFile(filePathFor(id), "utf8"));
-      return isStoredRecord(parsed) ? parsed : null;
+      return isStoredLiveShareRecord(parsed) ? parsed : null;
     } catch (error) {
       if (isErrnoException(error) && error.code === "ENOENT") return null;
       if (error instanceof SyntaxError) return null;
@@ -114,7 +96,7 @@ export function createFileLiveShareStore(directory: string): LiveShareStore {
     }
   }
 
-  async function writeRecord(record: LiveCountdownRecord): Promise<void> {
+  async function writeRecord(record: LiveShareRecord): Promise<void> {
     await fs.mkdir(directory, { recursive: true });
     const target = filePathFor(record.id);
     const temp = `${target}.${randomBytes(6).toString("hex")}.tmp`;
@@ -131,10 +113,10 @@ export function createFileLiveShareStore(directory: string): LiveShareStore {
     await fs.rm(filePathFor(id), { force: true });
   }
 
-  async function getFresh(id: string, now: number): Promise<LiveCountdownRecord | null> {
+  async function getFresh(id: string, now: number): Promise<LiveShareRecord | null> {
     const record = await readRecord(id);
     if (record === null) return null;
-    if (isLiveCountdownRecordExpired(record, now)) {
+    if (isLiveShareRecordExpired(record, now)) {
       await removeRecord(id);
       return null;
     }
@@ -193,7 +175,7 @@ export function createFileLiveShareStore(directory: string): LiveShareStore {
         try {
           await withLock(id, async () => {
             const record = await readRecord(id);
-            if (record !== null && isLiveCountdownRecordExpired(record, now)) {
+            if (record !== null && isLiveShareRecordExpired(record, now)) {
               await removeRecord(id);
               removed++;
             }

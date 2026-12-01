@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import type { StopwatchStatus } from "@/lib/timing/stopwatch";
 import { isTypingTarget } from "@/lib/dom/is-typing-target";
+import { isShortcutExemptTarget } from "@/lib/dom/is-shortcut-exempt-target";
 
 type StopwatchShortcutActions = {
   status: StopwatchStatus;
@@ -28,6 +29,8 @@ export function useStopwatchShortcuts({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (isTypingTarget(event.target)) return;
+      // e.g. the live-share panel: Space/Enter press its focused buttons instead.
+      if (isShortcutExemptTarget(event.target)) return;
 
       if (event.code === "Space") {
         event.preventDefault();

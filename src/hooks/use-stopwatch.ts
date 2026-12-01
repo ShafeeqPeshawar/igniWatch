@@ -55,6 +55,9 @@ export function useStopwatch() {
   return {
     status: state.status,
     elapsedMs: getElapsedMs(state, now),
+    /** Local-clock start of the current running segment (else null) — stable values live sharing syncs on. */
+    startedAt: state.startedAt,
+    accumulatedMs: state.accumulatedMs,
     laps: state.laps,
     start,
     pause,
