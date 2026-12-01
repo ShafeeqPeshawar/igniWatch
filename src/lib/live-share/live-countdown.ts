@@ -20,6 +20,19 @@
 
 import type { CountdownStatus } from "@/lib/timing/countdown";
 
+/**
+ * What is being shared. Both are the same server-clock countdown; the
+ * type only changes the viewer's wording and one rule: a `long-break`
+ * share is **terminal** once it has ended (see `applyLiveCountdownUpdate`)
+ * — it never follows the owner's Pomodoro into its next phase.
+ */
+export type LiveTimerType = "countdown" | "long-break";
+export const LIVE_TIMER_TYPES: readonly LiveTimerType[] = ["countdown", "long-break"];
+
+export function isLiveTimerType(value: unknown): value is LiveTimerType {
+  return typeof value === "string" && (LIVE_TIMER_TYPES as readonly string[]).includes(value);
+}
+
 export const LIVE_COUNTDOWN_STATUSES: readonly CountdownStatus[] = [
   "configuring",
   "running",
@@ -59,6 +72,8 @@ export type LiveCountdownUpdate = {
   remainingMs: number;
   /** Strictly increasing per share; stale updates are rejected. Optional on create. */
   revision: number;
+  /** With status "completed": the owner ended it before its deadline (e.g. skipped a long break). Defaults to false. */
+  endedEarly?: boolean;
 };
 
 /** The server's stored timer state. */
@@ -69,11 +84,15 @@ export type LiveCountdownState = {
   endsAt: number | null;
   /** Authoritative remaining time whenever not running. */
   remainingMs: number;
+  /** Only ever true with status "completed". Absent in records written before it existed. */
+  endedEarly?: boolean;
 };
 
 export type LiveCountdownRecord = {
   id: string;
   kind: "countdown";
+  /** Absent in records written before long-break sharing existed — read as "countdown". */
+  timerType?: LiveTimerType;
   /** SHA-256 (hex) of the owner token — the token itself is never stored. */
   ownerTokenHash: string;
   createdAt: number;
@@ -85,7 +104,10 @@ export type LiveCountdownRecord = {
 /** The only shape ever returned to a viewer — no owner token hash, no internals. */
 export type LiveCountdownSnapshot = {
   id: string;
+  timerType: LiveTimerType;
   status: CountdownStatus;
+  /** True only when completed because the owner ended it early. */
+  endedEarly: boolean;
   durationMs: number;
   endsAt: number | null;
   /** Remaining at `serverNow`. */
@@ -117,9 +139,10 @@ export function parseLiveCountdownUpdate(
   { requireRevision }: { requireRevision: boolean },
 ): ParseResult<LiveCountdownUpdate> {
   if (!isRecordLike(input)) return { ok: false, error: "Body must be a JSON object." };
-  const { status, durationMs, remainingMs, revision } = input;
+  const { status, durationMs, remainingMs, revision, endedEarly } = input;
 
   if (!isStatus(status)) return { ok: false, error: "Invalid status." };
+  if (endedEarly !== undefined && typeof endedEarly !== "boolean") return { ok: false, error: "Invalid endedEarly." };
   if (
     !isFiniteInteger(durationMs) ||
     durationMs < LIVE_COUNTDOWN_MIN_DURATION_MS ||
@@ -137,14 +160,29 @@ export function parseLiveCountdownUpdate(
     parsedRevision = revision;
   }
 
-  return { ok: true, value: { status, durationMs, remainingMs, revision: parsedRevision } };
+  return {
+    ok: true,
+    value: { status, durationMs, remainingMs, revision: parsedRevision, endedEarly: endedEarly === true },
+  };
+}
+
+/** The create body's optional `timerType` (default "countdown"). */
+export function parseLiveTimerType(input: unknown): ParseResult<LiveTimerType> {
+  const value = isRecordLike(input) ? input.timerType : undefined;
+  if (value === undefined) return { ok: true, value: "countdown" };
+  return isLiveTimerType(value) ? { ok: true, value } : { ok: false, error: "Invalid timerType." };
+}
+
+/** A long break can only be shared while it is actually under way. */
+export function canCreateLiveShare(timerType: LiveTimerType, update: LiveCountdownUpdate): boolean {
+  return timerType === "countdown" || update.status === "running" || update.status === "paused";
 }
 
 /** Converts a sender's update into server-clock state. */
 export function toLiveCountdownState(update: LiveCountdownUpdate, serverNow: number): LiveCountdownState {
   if (update.status === "running") {
     if (update.remainingMs <= 0) {
-      return { status: "completed", durationMs: update.durationMs, endsAt: null, remainingMs: 0 };
+      return { status: "completed", durationMs: update.durationMs, endsAt: null, remainingMs: 0, endedEarly: false };
     }
     return {
       status: "running",
@@ -158,6 +196,7 @@ export function toLiveCountdownState(update: LiveCountdownUpdate, serverNow: num
     durationMs: update.durationMs,
     endsAt: null,
     remainingMs: update.status === "completed" ? 0 : update.remainingMs,
+    endedEarly: update.status === "completed" && update.endedEarly === true,
   };
 }
 
@@ -166,10 +205,12 @@ export function createLiveCountdownRecord(params: {
   ownerTokenHash: string;
   update: LiveCountdownUpdate;
   serverNow: number;
+  timerType?: LiveTimerType;
 }): LiveCountdownRecord {
   return {
     id: params.id,
     kind: "countdown",
+    timerType: params.timerType ?? "countdown",
     ownerTokenHash: params.ownerTokenHash,
     createdAt: params.serverNow,
     updatedAt: params.serverNow,
@@ -180,15 +221,27 @@ export function createLiveCountdownRecord(params: {
 
 export type ApplyUpdateResult =
   | { ok: true; record: LiveCountdownRecord }
-  | { ok: false; reason: "stale-revision" };
+  | { ok: false; reason: "stale-revision" | "ended" | "invalid-for-type" };
 
-/** Applies an owner update; an equal-or-older revision is refused (out-of-order delivery). */
+/**
+ * Applies an owner update; an equal-or-older revision is refused
+ * (out-of-order delivery). A long-break share is terminal: once it has
+ * ended — reported by the owner, or simply because its deadline passed
+ * while nobody was updating it (owner tab closed) — every further update
+ * is refused, so the viewer keeps showing "Long break ended" whatever the
+ * owner's Pomodoro does next. A long break never goes back to
+ * "configuring".
+ */
 export function applyLiveCountdownUpdate(
   record: LiveCountdownRecord,
   update: LiveCountdownUpdate,
   serverNow: number,
 ): ApplyUpdateResult {
   if (update.revision <= record.revision) return { ok: false, reason: "stale-revision" };
+  if ((record.timerType ?? "countdown") === "long-break") {
+    if (toLiveCountdownSnapshot(record, serverNow).status === "completed") return { ok: false, reason: "ended" };
+    if (update.status === "configuring") return { ok: false, reason: "invalid-for-type" };
+  }
   return {
     ok: true,
     record: {
@@ -214,22 +267,39 @@ export function isLiveCountdownRecordExpired(record: LiveCountdownRecord, server
  */
 export function toLiveCountdownSnapshot(record: LiveCountdownRecord, serverNow: number): LiveCountdownSnapshot {
   const { state } = record;
-  const base = { id: record.id, durationMs: state.durationMs, serverNow, updatedAt: record.updatedAt };
+  const base = {
+    id: record.id,
+    timerType: record.timerType ?? "countdown",
+    durationMs: state.durationMs,
+    serverNow,
+    updatedAt: record.updatedAt,
+  };
 
   if (state.status === "running" && state.endsAt !== null) {
     if (serverNow >= state.endsAt) {
-      return { ...base, status: "completed", endsAt: state.endsAt, remainingMs: 0 };
+      // Reached its scheduled end on its own — never "early".
+      return { ...base, status: "completed", endedEarly: false, endsAt: state.endsAt, remainingMs: 0 };
     }
-    return { ...base, status: "running", endsAt: state.endsAt, remainingMs: state.endsAt - serverNow };
+    return { ...base, status: "running", endedEarly: false, endsAt: state.endsAt, remainingMs: state.endsAt - serverNow };
   }
-  return { ...base, status: state.status, endsAt: null, remainingMs: state.remainingMs };
+  return {
+    ...base,
+    status: state.status,
+    endedEarly: state.status === "completed" && state.endedEarly === true,
+    endsAt: null,
+    remainingMs: state.remainingMs,
+  };
 }
 
 /** Validates a snapshot received by the viewer (the server is trusted, but the network isn't a type system). */
 export function parseLiveCountdownSnapshot(input: unknown): ParseResult<LiveCountdownSnapshot> {
   if (!isRecordLike(input)) return { ok: false, error: "Snapshot must be an object." };
   const { id, status, durationMs, endsAt, remainingMs, serverNow, updatedAt } = input;
+  const timerType = input.timerType ?? "countdown";
+  const endedEarly = input.endedEarly ?? false;
   if (typeof id !== "string" || !isValidLiveShareId(id)) return { ok: false, error: "Invalid id." };
+  if (!isLiveTimerType(timerType)) return { ok: false, error: "Invalid timerType." };
+  if (typeof endedEarly !== "boolean") return { ok: false, error: "Invalid endedEarly." };
   if (!isStatus(status)) return { ok: false, error: "Invalid status." };
   if (!isFiniteInteger(durationMs) || durationMs <= 0) return { ok: false, error: "Invalid durationMs." };
   if (!(endsAt === null || isFiniteInteger(endsAt))) return { ok: false, error: "Invalid endsAt." };
@@ -237,7 +307,7 @@ export function parseLiveCountdownSnapshot(input: unknown): ParseResult<LiveCoun
   if (!isFiniteInteger(remainingMs) || remainingMs < 0) return { ok: false, error: "Invalid remainingMs." };
   if (!isFiniteInteger(serverNow)) return { ok: false, error: "Invalid serverNow." };
   if (!isFiniteInteger(updatedAt)) return { ok: false, error: "Invalid updatedAt." };
-  return { ok: true, value: { id, status, durationMs, endsAt, remainingMs, serverNow, updatedAt } };
+  return { ok: true, value: { id, timerType, status, endedEarly, durationMs, endsAt, remainingMs, serverNow, updatedAt } };
 }
 
 /** One clock-offset measurement: `offsetMs` = server clock − local clock. */

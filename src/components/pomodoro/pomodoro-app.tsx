@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, Maximize2, Minimize2 } from "lucide-react";
 import { usePomodoro } from "@/hooks/use-pomodoro";
 import { usePomodoroShortcuts } from "@/hooks/use-pomodoro-shortcuts";
@@ -14,6 +14,8 @@ import { SessionPresets } from "./session-presets";
 import { SessionPlanEditor } from "./session-plan-editor";
 import { SessionProgress } from "./session-progress";
 import { SoundMenu } from "@/components/audio/sound-menu";
+import { LiveSharePanel } from "@/components/countdown/live-share-panel";
+import { usePomodoroLongBreakShare } from "@/hooks/use-pomodoro-long-break-share";
 
 export function PomodoroApp() {
   const pomodoro = usePomodoro();
@@ -40,13 +42,31 @@ export function PomodoroApp() {
   // `pomodoro.start`, so an invalid Custom plan can't be started by
   // keyboard either. `isTypingTarget` already keeps Space from firing at
   // all while focus is inside one of the plan fields themselves.
+  // Live sharing of a long break (see usePomodoroLongBreakShare). Skip and
+  // End session are the owner's early exits from a long break; they note
+  // it first so the viewer can say the break was ended early.
+  const longBreakShare = usePomodoroLongBreakShare(pomodoro);
+  const { noteEarlyEnd } = longBreakShare;
+  const { skip, end } = pomodoro;
+  // Memoized: the shortcut hook re-attaches its key listener whenever
+  // `skip` changes identity, and this component re-renders every frame
+  // while a phase is running.
+  const handleSkip = useCallback(() => {
+    noteEarlyEnd();
+    skip();
+  }, [noteEarlyEnd, skip]);
+  const handleEnd = useCallback(() => {
+    noteEarlyEnd();
+    end();
+  }, [noteEarlyEnd, end]);
+
   usePomodoroShortcuts({
     status: pomodoro.status,
     start: handleStart,
     pause: pomodoro.pause,
     resume: pomodoro.resume,
     beginNext: pomodoro.beginNext,
-    skip: pomodoro.skip,
+    skip: handleSkip,
   });
 
   const announcement = usePomodoroAnnouncement(
@@ -239,10 +259,26 @@ export function PomodoroApp() {
         onPause={pomodoro.pause}
         onResume={pomodoro.resume}
         onBeginNext={pomodoro.beginNext}
-        onSkip={pomodoro.skip}
-        onEnd={pomodoro.end}
+        onSkip={handleSkip}
+        onEnd={handleEnd}
         onRestart={pomodoro.restart}
       />
+
+      {/* Same panel as Countdown (Copy link, QR, Stop sharing). Offered
+          only during a running/paused long break; once shared it stays
+          until stopped, even after the break ends, so the owner can still
+          stop the link. */}
+      {!focusView.isFocusView && (
+        <LiveSharePanel
+          canShare={longBreakShare.canShare}
+          status={longBreakShare.status}
+          url={longBreakShare.share?.url ?? null}
+          error={longBreakShare.error}
+          syncFailing={longBreakShare.syncFailing}
+          onShare={longBreakShare.startSharing}
+          onStopSharing={longBreakShare.stopSharing}
+        />
+      )}
 
       {/* Announces discrete state changes only — never the continuously
           ticking display, and never once per repetition of a phase's

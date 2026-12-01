@@ -38,7 +38,7 @@ export async function PUT(request: Request, { params }: Context) {
 
   const now = Date.now();
   // Widened with `as` so TypeScript doesn't narrow it to "ok" — it's assigned inside the callback.
-  let outcome = "ok" as "forbidden" | "stale" | "ok";
+  let outcome = "ok" as "forbidden" | "stale" | "ended" | "ok";
   const { before, after } = await getLiveShareStore().update(id, now, (record) => {
     if (!verifyOwnerToken(token, record.ownerTokenHash)) {
       outcome = "forbidden";
@@ -46,7 +46,7 @@ export async function PUT(request: Request, { params }: Context) {
     }
     const applied = applyLiveCountdownUpdate(record, parsed.value, now);
     if (!applied.ok) {
-      outcome = "stale";
+      outcome = applied.reason === "stale-revision" ? "stale" : "ended";
       return null;
     }
     return applied.record;
@@ -54,6 +54,8 @@ export async function PUT(request: Request, { params }: Context) {
 
   if (before === null) return errorResponse(404, "Not found.");
   if (outcome === "forbidden") return errorResponse(403, "Not the owner of this live timer.");
+  // 409s are expected, not failures: the owner client treats them as "nothing to do".
+  if (outcome === "ended") return errorResponse(409, "This shared long break has already ended.");
   if (outcome === "stale" || after === null) return errorResponse(409, "Stale revision.");
   return jsonResponse(toLiveCountdownSnapshot(after, now));
 }

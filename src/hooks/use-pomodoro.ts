@@ -134,6 +134,8 @@ export function usePomodoro() {
     focusPeriodsElapsed: tickedState.focusPeriodsElapsed,
     completedFocusSessions: tickedState.completedFocusSessions,
     remainingMs: getRemainingMs(tickedState, now),
+    /** Local-clock deadline while running, else null — the stable value live sharing syncs on. */
+    targetEndAt: tickedState.targetEndAt,
     autoStart,
     toggleAutoStart,
     selectPreset,

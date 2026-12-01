@@ -41,7 +41,10 @@ describe("parseLiveCountdownUpdate", () => {
       { status: "paused", durationMs: 60_000, remainingMs: 30_000 },
       { requireRevision: false },
     );
-    expect(result).toEqual({ ok: true, value: { status: "paused", durationMs: 60_000, remainingMs: 30_000, revision: 1 } });
+    expect(result).toEqual({
+      ok: true,
+      value: { status: "paused", durationMs: 60_000, remainingMs: 30_000, revision: 1, endedEarly: false },
+    });
   });
 
   it("requires a revision for updates", () => {

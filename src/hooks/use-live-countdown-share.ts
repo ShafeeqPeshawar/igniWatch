@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { CountdownStatus } from "@/lib/timing/countdown";
+import type { LiveTimerType } from "@/lib/live-share/live-countdown";
 
 /**
  * Owner side of live Countdown sharing. Lives alongside `useCountdown`
@@ -21,13 +22,15 @@ import type { CountdownStatus } from "@/lib/timing/countdown";
  * on its own until it finishes and expires.
  */
 
-type CountdownSyncInput = {
+export type CountdownSyncInput = {
   status: CountdownStatus;
   durationMs: number;
   /** Local-clock deadline while running. */
   targetEndAt: number | null;
   /** Authoritative only when not running. */
   remainingMs: number;
+  /** With status "completed": the owner ended it before its deadline. */
+  endedEarly?: boolean;
 };
 
 type ActiveShare = { id: string; ownerToken: string; url: string };
@@ -46,7 +49,12 @@ function toWirePayload(input: CountdownSyncInput, now: number) {
   } else {
     remainingMs = Math.round(input.remainingMs);
   }
-  return { status: input.status, durationMs, remainingMs: Math.min(remainingMs, durationMs) };
+  return {
+    status: input.status,
+    durationMs,
+    remainingMs: Math.min(remainingMs, durationMs),
+    endedEarly: input.status === "completed" && input.endedEarly === true,
+  };
 }
 
 /**
@@ -140,7 +148,14 @@ function createSyncer(callbacks: { onFailingChange: (failing: boolean) => void; 
   };
 }
 
-export function useLiveCountdownShare(countdown: CountdownSyncInput) {
+/**
+ * `timerType` "long-break" (Pomodoro) shares the same server-clock
+ * countdown; the server treats it as terminal once it has ended.
+ */
+export function useLiveCountdownShare(
+  countdown: CountdownSyncInput,
+  { timerType = "countdown" }: { timerType?: LiveTimerType } = {},
+) {
   const [status, setStatus] = useState<LiveShareStatus>("idle");
   const [share, setShare] = useState<ActiveShare | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -163,6 +178,7 @@ export function useLiveCountdownShare(countdown: CountdownSyncInput) {
   const syncDurationMs = countdown.durationMs;
   const syncTargetEndAt = countdown.status === "running" ? countdown.targetEndAt : null;
   const syncRemainingMs = countdown.status === "running" ? null : countdown.remainingMs;
+  const syncEndedEarly = countdown.endedEarly === true;
 
   // Pushes every meaningful countdown change while a share is active.
   // Also runs once right after creation — harmless (one extra revision)
@@ -174,9 +190,10 @@ export function useLiveCountdownShare(countdown: CountdownSyncInput) {
       durationMs: syncDurationMs,
       targetEndAt: syncTargetEndAt,
       remainingMs: syncRemainingMs ?? 0,
+      endedEarly: syncEndedEarly,
     });
     if (shareId !== null) void syncer.flush();
-  }, [syncer, shareId, syncStatus, syncDurationMs, syncTargetEndAt, syncRemainingMs]);
+  }, [syncer, shareId, syncStatus, syncDurationMs, syncTargetEndAt, syncRemainingMs, syncEndedEarly]);
 
   useEffect(() => {
     syncer.attach();
@@ -192,7 +209,7 @@ export function useLiveCountdownShare(countdown: CountdownSyncInput) {
       const response = await fetch("/api/live/countdown", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(toWirePayload(latest, Date.now())),
+        body: JSON.stringify({ ...toWirePayload(latest, Date.now()), timerType }),
         cache: "no-store",
       });
       if (response.status === 429) {
@@ -215,7 +232,7 @@ export function useLiveCountdownShare(countdown: CountdownSyncInput) {
       setStatus("idle");
       setError("Couldn't create a live link. Check your connection and try again.");
     }
-  }, [syncer]);
+  }, [syncer, timerType]);
 
   const stopSharing = useCallback(async () => {
     const active = syncer.getActive();

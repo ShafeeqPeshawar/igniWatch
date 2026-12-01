@@ -82,17 +82,23 @@ function LiveCountdownReady({
   const finishAt = isCompleted ? null : getViewerFinishAt(snapshot, clockOffsetMs);
   const effectiveStatus = isCompleted ? "completed" : snapshot.status;
 
-  const announcement = useStatusAnnouncement(effectiveStatus);
+  const isLongBreak = snapshot.timerType === "long-break";
+  // A deadline reached locally is a natural end, never "early".
+  const endedEarly = isCompleted && snapshot.status === "completed" && snapshot.endedEarly;
+  const announcement = useStatusAnnouncement(effectiveStatus, isLongBreak);
 
   return (
     <>
       <div className="flex items-center gap-2">
-        <h1 className="text-sm font-medium uppercase tracking-wide text-accent">Live countdown</h1>
+        <h1 className="text-sm font-medium uppercase tracking-wide text-accent">
+          {isLongBreak ? "Long break" : "Live countdown"}
+        </h1>
         <LiveBadge stale={stale} />
       </div>
 
-      <div className="mt-3 flex min-h-8 items-center justify-center">
-        <StatusLine status={effectiveStatus} finishAt={finishAt} now={now} />
+      <div className="mt-3 flex min-h-8 flex-col items-center justify-center gap-0.5">
+        <StatusLine status={effectiveStatus} finishAt={finishAt} now={now} isLongBreak={isLongBreak} />
+        {endedEarly && <p className="text-xs text-foreground-muted">Ended early</p>}
       </div>
 
       <div className="mt-4 w-full">
@@ -135,16 +141,18 @@ function StatusLine({
   status,
   finishAt,
   now,
+  isLongBreak,
 }: {
   status: LiveCountdownSnapshot["status"];
   finishAt: number | null;
   now: number;
+  isLongBreak: boolean;
 }) {
   if (status === "completed") {
     return (
       <p className="flex animate-[completion-in_400ms_ease-out] items-center gap-1.5 text-base font-semibold text-accent">
         <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
-        Time&apos;s up
+        {isLongBreak ? "Long break ended" : "Time's up"}
       </p>
     );
   }
@@ -195,14 +203,14 @@ function Unavailable({ title, body }: { title: string; body: string }) {
 }
 
 // Announces discrete status changes only — never the ticking time.
-function useStatusAnnouncement(status: string) {
+function useStatusAnnouncement(status: string, isLongBreak: boolean) {
   const [announcement, setAnnouncement] = useState("");
   const [previousStatus, setPreviousStatus] = useState(status);
   if (status !== previousStatus) {
     setPreviousStatus(status);
     if (status === "running") setAnnouncement("Running");
     else if (status === "paused") setAnnouncement("Paused");
-    else if (status === "completed") setAnnouncement("Time's up");
+    else if (status === "completed") setAnnouncement(isLongBreak ? "Long break ended" : "Time's up");
     else setAnnouncement("Timer reset");
   }
   return announcement;

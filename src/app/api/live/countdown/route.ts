@@ -1,6 +1,8 @@
 import {
+  canCreateLiveShare,
   createLiveCountdownRecord,
   parseLiveCountdownUpdate,
+  parseLiveTimerType,
   toLiveCountdownSnapshot,
 } from "@/lib/live-share/live-countdown";
 import { errorResponse, jsonResponse, readJsonBody } from "@/lib/live-share/live-share-http";
@@ -32,6 +34,11 @@ export async function POST(request: Request) {
 
   const parsed = parseLiveCountdownUpdate(body.value, { requireRevision: false });
   if (!parsed.ok) return errorResponse(400, parsed.error);
+  const timerType = parseLiveTimerType(body.value);
+  if (!timerType.ok) return errorResponse(400, timerType.error);
+  if (!canCreateLiveShare(timerType.value, parsed.value)) {
+    return errorResponse(400, "A long break can only be shared while it is running or paused.");
+  }
 
   const now = Date.now();
   const ownerToken = generateOwnerToken();
@@ -40,6 +47,7 @@ export async function POST(request: Request) {
     ownerTokenHash: hashOwnerToken(ownerToken),
     update: parsed.value,
     serverNow: now,
+    timerType: timerType.value,
   });
 
   const store = getLiveShareStore();
