@@ -102,10 +102,23 @@ function isShellStaticAssetPath(pathname) {
   return SHELL_PRECACHE_PATHS.indexOf(pathname) !== -1 || pathname.indexOf("/_next/static/") === 0;
 }
 
+// Live sharing — live-share pages and every API route are never stored
+// in, or served from, any cache (see service-worker-policy.ts's
+// NEVER_CACHED_PATH_PREFIXES for why).
+const NEVER_CACHED_PATH_PREFIXES = ["/live", "/api"];
+
+function isNeverCachedPath(pathname) {
+  return NEVER_CACHED_PATH_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.indexOf(prefix + "/") === 0,
+  );
+}
+
 function classify(request) {
   if (request.method !== "GET") return "ignore";
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return "ignore";
+  // Checked first, so no other rule can ever cache these.
+  if (isNeverCachedPath(url.pathname)) return request.mode === "navigate" ? "network-only-navigation" : "ignore";
   if (isAmbientAudioPath(url.pathname)) return "ambient-audio";
   if (request.mode === "navigate") return "shell-navigation";
   if (isShellStaticAssetPath(url.pathname)) return "shell-static";
@@ -140,6 +153,9 @@ self.addEventListener("activate", (event) => {
             .map((name) => caches.delete(name)),
         ),
       )
+      // Live sharing — remove any live-share/API entries cached before
+      // they were excluded. Best-effort: a failure never blocks activation.
+      .then(() => caches.open(SHELL_CACHE_NAME).then(purgeNeverCachedEntries).catch(() => 0))
       .then(() => self.clients.claim()),
   );
 });
@@ -190,6 +206,11 @@ self.addEventListener("fetch", (event) => {
 
   if (kind === "shell-navigation") {
     event.respondWith(networkFirstThenCache(event.request, SHELL_CACHE_NAME));
+    return;
+  }
+
+  if (kind === "network-only-navigation") {
+    event.respondWith(networkOnlyWithOfflineFallback(event.request, SHELL_CACHE_NAME));
     return;
   }
 
@@ -343,6 +364,31 @@ function networkFirstThenCache(request, cacheName) {
             .then((fallback) => fallback || Response.error());
         }),
       ),
+  );
+}
+
+// Live sharing — navigations to never-cached paths: always the network,
+// nothing ever written to the cache. Offline, the precached branded
+// fallback page is served — never an exact-URL match, so a live page
+// cached before this policy existed is never served.
+function networkOnlyWithOfflineFallback(request, cacheName) {
+  return fetch(request).catch(() =>
+    caches
+      .open(cacheName)
+      .then((cache) => cache.match(new Request(new URL(OFFLINE_FALLBACK_PATH, request.url)), MATCH_OPTIONS))
+      .then((fallback) => fallback || Response.error()),
+  );
+}
+
+// Live sharing — deletes cached entries for never-cached paths (from
+// before they were excluded); every other entry is left untouched.
+function purgeNeverCachedEntries(cache) {
+  return cache.keys().then((requests) =>
+    Promise.all(
+      requests
+        .filter((request) => isNeverCachedPath(new URL(request.url).pathname))
+        .map((request) => cache.delete(request)),
+    ).then((results) => results.filter(Boolean).length),
   );
 }
 

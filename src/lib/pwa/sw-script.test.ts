@@ -76,6 +76,118 @@ function loadServiceWorker() {
   return { dispatch, skipWaiting };
 }
 
+/**
+ * Live sharing — drives the real public/sw.js fetch and activate
+ * handlers against a fake shell cache that already holds a live-share
+ * page (as one cached by the pre-exclusion Service Worker would).
+ */
+function loadServiceWorkerWithCache(initial: Record<string, string>, online: boolean) {
+  const origin = "https://example.test";
+  const listeners = new Map<string, Array<(event: unknown) => void>>();
+  const store = new Map(Object.entries(initial).map(([p, body]) => [origin + p, body]));
+  const cache = {
+    match: vi.fn(async (request: Request) => (store.has(request.url) ? new Response(store.get(request.url)) : undefined)),
+    put: vi.fn(async (request: Request, response: Response) => {
+      store.set(request.url, await response.text());
+    }),
+    addAll: vi.fn().mockResolvedValue(undefined),
+    keys: vi.fn(async () => [...store.keys()].map((url) => new Request(url))),
+    delete: vi.fn(async (request: Request) => store.delete(request.url)),
+  };
+  const fetchMock = vi.fn(async (request: Request) => {
+    if (!online) throw new TypeError("offline");
+    return new Response(`network:${new URL(request.url).pathname}`);
+  });
+  const context = vm.createContext({
+    self: {
+      addEventListener(type: string, listener: (event: unknown) => void) {
+        listeners.set(type, [...(listeners.get(type) ?? []), listener]);
+      },
+      skipWaiting: vi.fn(),
+      clients: { claim: vi.fn().mockResolvedValue(undefined) },
+      location: { origin },
+    },
+    caches: {
+      open: vi.fn().mockResolvedValue(cache),
+      keys: vi.fn().mockResolvedValue(["igniwatch-shell-v1", "igniwatch-ambient-v1"]),
+      delete: vi.fn().mockResolvedValue(true),
+    },
+    fetch: fetchMock,
+    Request,
+    Response,
+    Headers,
+    URL,
+    Promise,
+    Set,
+    console,
+  });
+  vm.runInContext(SW_SOURCE, context, { filename: "sw.js" });
+
+  async function navigate(pathname: string): Promise<{ handled: boolean; body?: string; type?: string }> {
+    let responded: Promise<Response> | null = null;
+    // A plain object, not a real Request: a Request constructed in Node
+    // can't carry mode "navigate", which is what the SW checks.
+    const request = { url: origin + pathname, method: "GET", mode: "navigate" };
+    for (const listener of listeners.get("fetch") ?? []) {
+      listener({ request, respondWith: (p: Promise<Response>) => (responded = p) });
+    }
+    if (responded === null) return { handled: false };
+    const response: Response = await responded;
+    return { handled: true, type: response.type, body: response.type === "error" ? undefined : await response.text() };
+  }
+
+  async function activate() {
+    const waited: Promise<unknown>[] = [];
+    for (const listener of listeners.get("activate") ?? []) listener({ waitUntil: (p: Promise<unknown>) => waited.push(p) });
+    await Promise.all(waited);
+  }
+
+  return { navigate, activate, store, cache, fetchMock };
+}
+
+describe("public/sw.js's actual live-share handling", () => {
+  const LIVE = "/live/countdown/AAAAAAAAAAAAAAAAAAAAAA";
+
+  it("offline: a previously cached live-share page is NOT served; the offline page is", async () => {
+    const sw = loadServiceWorkerWithCache({ [LIVE]: "STALE LIVE PAGE", "/offline.html": "OFFLINE PAGE" }, false);
+    const result = await sw.navigate(LIVE);
+    expect(result).toEqual({ handled: true, type: "default", body: "OFFLINE PAGE" });
+  });
+
+  it("online: a live-share navigation goes to the network and is never cached", async () => {
+    const sw = loadServiceWorkerWithCache({}, true);
+    const result = await sw.navigate(LIVE);
+    expect(result.body).toBe(`network:${LIVE}`);
+    expect(sw.cache.put).not.toHaveBeenCalled();
+    expect(sw.store.has(`https://example.test${LIVE}`)).toBe(false);
+  });
+
+  it("online: an ordinary tool page is still network-first and cached (unchanged)", async () => {
+    const sw = loadServiceWorkerWithCache({}, true);
+    await sw.navigate("/countdown-timer");
+    expect(sw.store.get("https://example.test/countdown-timer")).toBe("network:/countdown-timer");
+  });
+
+  it("offline: an ordinary cached tool page is still served (unchanged)", async () => {
+    const sw = loadServiceWorkerWithCache({ "/countdown-timer": "CACHED TOOL", "/offline.html": "OFFLINE PAGE" }, false);
+    expect((await sw.navigate("/countdown-timer")).body).toBe("CACHED TOOL");
+  });
+
+  it("activate purges previously cached live-share and API entries, keeping everything else", async () => {
+    const sw = loadServiceWorkerWithCache(
+      {
+        [LIVE]: "STALE",
+        "/api/live/countdown/AAAAAAAAAAAAAAAAAAAAAA": "STALE API",
+        "/countdown-timer": "tool",
+        "/offline.html": "offline",
+      },
+      true,
+    );
+    await sw.activate();
+    expect([...sw.store.keys()].map((url) => new URL(url).pathname).sort()).toEqual(["/countdown-timer", "/offline.html"]);
+  });
+});
+
 describe("public/sw.js's actual message handler — Phase 9F skipWaiting fix", () => {
   it("calls self.skipWaiting() for a valid SKIP_WAITING message", async () => {
     const { dispatch, skipWaiting } = loadServiceWorker();

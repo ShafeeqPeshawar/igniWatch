@@ -70,7 +70,26 @@ export function isShellStaticAssetPath(pathname: string): boolean {
   return SHELL_PRECACHE_PATHS.includes(pathname) || pathname.startsWith("/_next/static/");
 }
 
-export type RequestClass = "shell-navigation" | "shell-static" | "ambient-audio" | "ignore";
+/**
+ * Live sharing — paths that must never be stored in, or served from, any
+ * Service Worker cache: the live-share pages (`/live/...`, private
+ * per-share links whose whole point is current server state) and every
+ * API route (`/api/...`). A cached copy would let a stopped or expired
+ * share keep "working" offline, and would retain private links on
+ * shared devices.
+ */
+export const NEVER_CACHED_PATH_PREFIXES: readonly string[] = ["/live", "/api"];
+
+export function isNeverCachedPath(pathname: string): boolean {
+  return NEVER_CACHED_PATH_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
+
+export type RequestClass =
+  | "shell-navigation"
+  | "network-only-navigation"
+  | "shell-static"
+  | "ambient-audio"
+  | "ignore";
 
 export type ClassifiableRequest = {
   method: string;
@@ -89,6 +108,10 @@ export type ClassifiableRequest = {
  */
 export function classifyRequest(request: ClassifiableRequest): RequestClass {
   if (request.method !== "GET" || !request.sameOrigin) return "ignore";
+  // Checked first, so no other rule can ever cache these. A navigation
+  // still gets the branded offline page when the network is down — never
+  // a stored copy of the live page itself.
+  if (isNeverCachedPath(request.pathname)) return request.isNavigation ? "network-only-navigation" : "ignore";
   if (isAmbientAudioPath(request.pathname)) return "ambient-audio";
   if (request.isNavigation) return "shell-navigation";
   if (isShellStaticAssetPath(request.pathname)) return "shell-static";
@@ -351,6 +374,47 @@ export async function networkFirstThenCache(request: Request, cache: CacheLike, 
     const fallback = await cache.match(new Request(new URL(OFFLINE_FALLBACK_PATH, request.url)), MATCH_OPTIONS);
     return fallback ?? Response.error();
   }
+}
+
+/**
+ * Live sharing — navigations to never-cached paths (`isNeverCachedPath`).
+ * Always the network; nothing is ever written to the cache. Offline, the
+ * precached branded `OFFLINE_FALLBACK_PATH` page is served instead — never
+ * an exact-URL match, so even an entry cached before this policy existed
+ * is never served (`purgeNeverCachedEntries` removes those on activate).
+ */
+export async function networkOnlyWithOfflineFallback(
+  request: Request,
+  cache: CacheLike,
+  fetchImpl: Fetcher,
+): Promise<Response> {
+  try {
+    return await fetchImpl(request);
+  } catch {
+    const fallback = await cache.match(new Request(new URL(OFFLINE_FALLBACK_PATH, request.url)), MATCH_OPTIONS);
+    return fallback ?? Response.error();
+  }
+}
+
+export type PurgeableCacheLike = {
+  keys(): Promise<readonly Request[]>;
+  delete(request: Request): Promise<boolean>;
+};
+
+/**
+ * Activate-time cleanup for caches populated before live sharing was
+ * excluded: deletes every entry whose path is never-cached. Leaves every
+ * other entry (tool pages, static assets) untouched, so users keep their
+ * offline tool pages. Resolves to the number of entries deleted.
+ */
+export async function purgeNeverCachedEntries(cache: PurgeableCacheLike): Promise<number> {
+  const requests = await cache.keys();
+  let deleted = 0;
+  for (const request of requests) {
+    if (!isNeverCachedPath(new URL(request.url).pathname)) continue;
+    if (await cache.delete(request)) deleted++;
+  }
+  return deleted;
 }
 
 /**

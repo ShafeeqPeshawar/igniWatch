@@ -195,6 +195,11 @@ export function useLiveCountdownShare(countdown: CountdownSyncInput) {
         body: JSON.stringify(toWirePayload(latest, Date.now())),
         cache: "no-store",
       });
+      if (response.status === 429) {
+        setStatus("idle");
+        setError("You've created several live links recently. Please wait a few minutes and try again.");
+        return;
+      }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = (await response.json()) as { id?: unknown; ownerToken?: unknown; revision?: unknown };
       if (typeof data.id !== "string" || typeof data.ownerToken !== "string") throw new Error("Unexpected response");
