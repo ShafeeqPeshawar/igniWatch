@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, Radio, X } from "lucide-react";
+import { Check, Copy, Radio, ScanLine, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { QrCodeImage } from "@/components/live-share/qr-code-image";
 import type { LiveShareStatus } from "@/hooks/use-live-countdown-share";
 
 type LiveSharePanelProps = {
@@ -18,8 +19,10 @@ type LiveSharePanelProps = {
 
 /**
  * "Share live timer" — the entry point (a quiet secondary action under
- * the controls) and, once shared, a compact panel with the read-only
- * link, Copy, and Stop sharing. All timer controls stay on this device;
+ * the controls) and, once shared, a compact panel with a locally
+ * generated QR code, the read-only link, Copy, and Stop sharing. The QR
+ * only exists while the share is active: Stop sharing (or expiry) swaps
+ * the whole panel back to the entry button. All timer controls stay on this device;
  * the link only ever grants a read-only view.
  */
 export function LiveSharePanel({
@@ -82,27 +85,43 @@ export function LiveSharePanel({
           </button>
         </div>
 
-        <div className="mt-3 flex items-center gap-2">
-          <label htmlFor="live-share-url" className="sr-only">
-            Live timer link
-          </label>
-          <input
-            ref={inputRef}
-            id="live-share-url"
-            type="text"
-            readOnly
-            value={url}
-            onFocus={(event) => event.currentTarget.select()}
-            className="h-11 min-w-0 flex-1 rounded-md border border-border bg-background px-3 font-mono text-xs text-foreground-muted outline-none focus-visible:border-accent/60"
-          />
-          <Button variant="secondary" onClick={handleCopy} className="shrink-0">
-            {copied ? (
-              <Check className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <Copy className="h-4 w-4" aria-hidden="true" />
-            )}
-            {copied ? "Copied" : "Copy link"}
-          </Button>
+        {/* QR + link. Stacked and centred on phones; side by side from
+            `sm:`. The QR encodes the exact same `url` string the input
+            shows and Copy link copies — one source, so they can't drift. */}
+        <div className="mt-4 flex flex-col items-center gap-4 sm:flex-row sm:items-center">
+          {/* Always a white tile (see QrCodeImage) — in dark mode too. */}
+          <div className="shrink-0 overflow-hidden rounded-xl border border-border bg-white p-1">
+            <QrCodeImage value={url} label="QR code for the live timer link" className="block h-40 w-40" />
+          </div>
+
+          <div className="flex w-full min-w-0 flex-1 flex-col gap-2">
+            <p className="flex items-center justify-center gap-1.5 text-sm font-medium text-foreground sm:justify-start">
+              <ScanLine className="h-4 w-4 text-foreground-muted" aria-hidden="true" />
+              Scan to watch on your phone
+            </p>
+            <div className="flex items-center gap-2 sm:flex-col sm:items-stretch">
+              <label htmlFor="live-share-url" className="sr-only">
+                Live timer link
+              </label>
+              <input
+                ref={inputRef}
+                id="live-share-url"
+                type="text"
+                readOnly
+                value={url}
+                onFocus={(event) => event.currentTarget.select()}
+                className="h-11 min-w-0 flex-1 rounded-md border border-border bg-background px-3 font-mono text-xs text-foreground-muted outline-none focus-visible:border-accent/60 sm:flex-none"
+              />
+              <Button variant="secondary" onClick={handleCopy} className="shrink-0">
+                {copied ? (
+                  <Check className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Copy className="h-4 w-4" aria-hidden="true" />
+                )}
+                {copied ? "Copied" : "Copy link"}
+              </Button>
+            </div>
+          </div>
         </div>
 
         <p className="mt-3 text-xs text-foreground-muted" role="status" aria-live="polite">
