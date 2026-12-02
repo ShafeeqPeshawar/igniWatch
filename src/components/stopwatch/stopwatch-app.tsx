@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Maximize2, Minimize2 } from "lucide-react";
 import { useStopwatch } from "@/hooks/use-stopwatch";
 import { useStopwatchShortcuts } from "@/hooks/use-stopwatch-shortcuts";
 import { useStopwatchDisplayMode } from "@/hooks/use-stopwatch-display-mode";
@@ -9,6 +8,7 @@ import { useStopwatchAnalogFace } from "@/hooks/use-stopwatch-analog-face";
 import { useTimerAccent } from "@/hooks/use-timer-accent";
 import { useTimerControlLock } from "@/hooks/use-timer-control-lock";
 import { ControlLockButton, LockableControls } from "@/components/timer-controls/control-lock";
+import { FocusToggleButton } from "@/components/timer-controls/focus-toggle-button";
 import { focusViewBackgroundClass, useFocusView } from "@/hooks/use-focus-view";
 import { useStopwatchDigitalWorkspace, useStopwatchAnalogWorkspace } from "@/hooks/use-stopwatch-workspace-geometry";
 import { useWorkspaceBounds } from "@/hooks/use-workspace-bounds";
@@ -85,7 +85,7 @@ export function StopwatchApp() {
       data-timer-accent={timerAccent.accent}
       className={
         focusView.isFocusView
-          ? `fixed inset-0 z-50 flex flex-col items-center justify-center overflow-y-auto ${focusViewBackgroundClass(focusView.isOverlay)} px-6 py-8 outline-none`
+          ? `fixed inset-0 z-50 flex flex-col items-center justify-center-safe overflow-y-auto ${focusViewBackgroundClass(focusView.isOverlay)} px-6 pb-8 pt-16 outline-none sm:pt-8`
           : // pt-16 on phones too: the top-right toolbar (40px tall at top-4)
             // ends at 56px, so the heading needs to start below it.
             "relative mx-auto flex w-full max-w-xl flex-col items-center px-6 pb-12 pt-16 sm:py-16"
@@ -98,19 +98,12 @@ export function StopwatchApp() {
           onLock={controlLock.lock}
           onUnlock={controlLock.unlock}
         />
-        <button
-          type="button"
-          onClick={focusView.toggle}
-          aria-label={focusView.isFocusView ? "Exit focus workspace" : "Focus workspace"}
-          title={focusView.isFocusView ? "Exit focus workspace" : "Focus workspace"}
-          className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-border text-foreground-muted transition-colors duration-150 hover:border-accent/40 hover:text-foreground"
-        >
-          {focusView.isFocusView ? (
-            <Minimize2 className="h-[18px] w-[18px]" aria-hidden="true" />
-          ) : (
-            <Maximize2 className="h-[18px] w-[18px]" aria-hidden="true" />
-          )}
-        </button>
+        <FocusToggleButton
+          isFocusView={focusView.isFocusView}
+          onToggle={focusView.toggle}
+          enterLabel="Focus workspace"
+          exitLabel="Exit focus workspace"
+        />
       </div>
 
       {!isDigitalWorkspaceActive && !isAnalogWorkspaceActive && (

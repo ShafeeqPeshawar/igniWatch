@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckCircle2, Maximize2, Minimize2 } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import { usePomodoro } from "@/hooks/use-pomodoro";
 import { usePomodoroShortcuts } from "@/hooks/use-pomodoro-shortcuts";
 import { focusViewBackgroundClass, useFocusView } from "@/hooks/use-focus-view";
@@ -20,6 +20,7 @@ import { TimerColourSelector } from "@/components/theme/timer-colour-selector";
 import { useTimerAccent } from "@/hooks/use-timer-accent";
 import { useTimerControlLock } from "@/hooks/use-timer-control-lock";
 import { ControlLockButton, LockableControls } from "@/components/timer-controls/control-lock";
+import { FocusToggleButton } from "@/components/timer-controls/focus-toggle-button";
 
 export function PomodoroApp() {
   const pomodoro = usePomodoro();
@@ -136,7 +137,7 @@ export function PomodoroApp() {
       data-timer-accent={timerAccent.accent}
       className={
         focusView.isFocusView
-          ? `fixed inset-0 z-50 flex flex-col items-center justify-center overflow-y-auto ${focusViewBackgroundClass(focusView.isOverlay)} px-6 py-8 outline-none`
+          ? `fixed inset-0 z-50 flex flex-col items-center justify-center-safe overflow-y-auto ${focusViewBackgroundClass(focusView.isOverlay)} px-6 pb-8 pt-16 outline-none sm:pt-8`
           : // pt-16 on phones too: the top-right toolbar (40px tall at top-4)
             // ends at 56px, so the heading needs to start below it.
             "relative mx-auto flex w-full max-w-xl flex-col items-center px-6 pb-8 pt-16 sm:pb-10"
@@ -157,18 +158,7 @@ export function PomodoroApp() {
           onSelectRingDuration={sound.setRingDuration}
           onPrime={sound.primeAudio}
         />
-        <button
-          type="button"
-          onClick={focusView.toggle}
-          aria-label={focusView.isFocusView ? "Exit focus view" : "Enter focus view"}
-          className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-border text-foreground-muted transition-colors duration-150 hover:border-accent/40 hover:text-foreground"
-        >
-          {focusView.isFocusView ? (
-            <Minimize2 className="h-[18px] w-[18px]" aria-hidden="true" />
-          ) : (
-            <Maximize2 className="h-[18px] w-[18px]" aria-hidden="true" />
-          )}
-        </button>
+        <FocusToggleButton isFocusView={focusView.isFocusView} onToggle={focusView.toggle} />
       </div>
 
       <h1 className="text-sm font-medium uppercase tracking-wide text-accent">Pomodoro Timer</h1>
