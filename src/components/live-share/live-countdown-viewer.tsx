@@ -40,10 +40,18 @@ export function LiveCountdownViewer({ id, label = "Live countdown" }: { id: stri
         </p>
       )}
 
+      {state.kind === "stopped" && (
+        <Unavailable
+          title="Sharing has ended"
+          body="The person who shared this timer stopped sharing it. You can close this page."
+          showTimerLink={false}
+        />
+      )}
+
       {state.kind === "not-found" && (
         <Unavailable
-          title="This live timer isn't available"
-          body="It may have been stopped by the person sharing it, or it has expired."
+          title="This timer link is no longer available"
+          body="The link may be incorrect, or the timer it shared has expired."
         />
       )}
 
@@ -262,14 +270,16 @@ function formatFinishTime(finishAt: number, now: number): string {
   }).format(finish);
 }
 
-function Unavailable({ title, body }: { title: string; body: string }) {
+function Unavailable({ title, body, showTimerLink = true }: { title: string; body: string; showTimerLink?: boolean }) {
   return (
     <div className="mt-20 flex flex-col items-center gap-3 text-center">
       <h1 className="text-xl font-semibold text-foreground">{title}</h1>
       <p className="max-w-sm text-sm text-foreground-muted">{body}</p>
-      <Button as={Link} href="/countdown-timer" variant="secondary" className="mt-3">
-        Open the Countdown Timer
-      </Button>
+      {showTimerLink && (
+        <Button as={Link} href="/countdown-timer" variant="secondary" className="mt-3">
+          Open the Countdown Timer
+        </Button>
+      )}
     </div>
   );
 }

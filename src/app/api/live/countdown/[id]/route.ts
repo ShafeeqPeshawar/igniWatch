@@ -1,22 +1,27 @@
 import { applyLiveCountdownUpdate, isValidLiveShareId, parseLiveCountdownUpdate } from "@/lib/live-share/live-countdown";
 import { applyLiveStopwatchUpdate, parseLiveStopwatchUpdate } from "@/lib/live-share/live-stopwatch";
-import { toLiveShareSnapshot, type LiveShareRecord } from "@/lib/live-share/live-share-record";
+import { LIVE_SHARE_STOPPED_BODY, toLiveShareSnapshot, type LiveShareRecord } from "@/lib/live-share/live-share-record";
 import { emptyResponse, errorResponse, jsonResponse, readJsonBody } from "@/lib/live-share/live-share-http";
 import { getLiveShareStore } from "@/lib/live-share/live-share-store";
 import { readBearerToken, verifyOwnerToken } from "@/lib/live-share/live-share-tokens";
 
 type Context = { params: Promise<{ id: string }> };
 
-/** GET — public, read-only snapshot. Anyone with the link can read; nobody can write without the owner token. */
+/**
+ * GET — public, read-only snapshot. Anyone with the link can read; nobody
+ * can write without the owner token. 410 means the owner confirmed Stop
+ * sharing; 404 means unknown or expired.
+ */
 export async function GET(_request: Request, { params }: Context) {
   const { id } = await params;
   if (!isValidLiveShareId(id)) return errorResponse(404, "Not found.");
 
   const now = Date.now();
-  const record = await getLiveShareStore().get(id, now);
-  if (record === null) return errorResponse(404, "Not found.");
+  const entry = await getLiveShareStore().lookup(id, now);
+  if (entry === null) return errorResponse(404, "Not found.");
+  if (entry.kind === "stopped") return jsonResponse(LIVE_SHARE_STOPPED_BODY, 410);
 
-  return jsonResponse(toLiveShareSnapshot(record, now));
+  return jsonResponse(toLiveShareSnapshot(entry, now));
 }
 
 type ApplyOutcome =
@@ -81,7 +86,12 @@ export async function PUT(request: Request, { params }: Context) {
   return jsonResponse(toLiveShareSnapshot(after, now));
 }
 
-/** DELETE — owner-only "stop sharing". The link stops working immediately. */
+/**
+ * DELETE — owner-only "stop sharing". The timer state and owner token are
+ * dropped immediately; a tombstone stays so viewers (including ones who
+ * refresh) see "Sharing has ended". Idempotent: a retry after a lost reply
+ * finds the tombstone and still gets 204.
+ */
 export async function DELETE(request: Request, { params }: Context) {
   const { id } = await params;
   if (!isValidLiveShareId(id)) return errorResponse(404, "Not found.");
@@ -89,12 +99,10 @@ export async function DELETE(request: Request, { params }: Context) {
   const token = readBearerToken(request.headers.get("authorization"));
   if (token === null) return errorResponse(401, "Owner token required.");
 
-  const store = getLiveShareStore();
-  const now = Date.now();
-  const record = await store.get(id, now);
-  if (record === null) return emptyResponse();
-  if (!verifyOwnerToken(token, record.ownerTokenHash)) return errorResponse(403, "Not the owner of this live timer.");
-
-  await store.delete(id);
+  const result = await getLiveShareStore().stop(id, Date.now(), (record) =>
+    verifyOwnerToken(token, record.ownerTokenHash),
+  );
+  if (result === "forbidden") return errorResponse(403, "Not the owner of this live timer.");
+  // "missing" (e.g. expired) is 204 too — the link is dead either way.
   return emptyResponse();
 }

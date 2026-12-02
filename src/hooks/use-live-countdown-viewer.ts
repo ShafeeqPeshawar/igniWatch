@@ -12,6 +12,8 @@ import { parseLiveShareSnapshot, type LiveShareSnapshot } from "@/lib/live-share
 export type LiveCountdownViewerState =
   | { kind: "loading" }
   | { kind: "not-found" }
+  /** The owner confirmed Stop sharing. */
+  | { kind: "stopped" }
   | { kind: "error" }
   | {
       kind: "ready";
@@ -64,8 +66,13 @@ export function useLiveCountdownViewer(id: string): LiveCountdownViewerState {
         const receivedAt = Date.now();
         if (disposed) return;
 
+        // Both are final, so polling stops: 410 is a confirmed owner stop,
+        // 404 an unknown or expired link.
+        if (response.status === 410) {
+          setState({ kind: "stopped" });
+          return;
+        }
         if (response.status === 404) {
-          // Stopped by the owner, or expired — no point polling further.
           setState({ kind: "not-found" });
           return;
         }

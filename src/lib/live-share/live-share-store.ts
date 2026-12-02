@@ -23,12 +23,28 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { isValidLiveShareId, LIVE_SHARE_RETENTION_MS } from "./live-countdown";
-import { isLiveShareRecordExpired, isStoredLiveShareRecord, type LiveShareRecord } from "./live-share-record";
+import {
+  createLiveShareTombstone,
+  isLiveShareEntryExpired,
+  isStoredLiveShareEntry,
+  type LiveShareRecord,
+  type StoredLiveShareEntry,
+} from "./live-share-record";
+
+export type StopLiveShareResult = "stopped" | "already-stopped" | "missing" | "forbidden";
 
 export type LiveShareStore = {
   create(record: LiveShareRecord): Promise<void>;
-  /** Null when missing or expired (expired records are deleted on read). */
+  /** The live record. Null when missing, expired, or stopped (expired entries are deleted on read). */
   get(id: string, now: number): Promise<LiveShareRecord | null>;
+  /** The live record or a stopped share's tombstone. Null when missing or expired. */
+  lookup(id: string, now: number): Promise<StoredLiveShareEntry | null>;
+  /**
+   * Atomically replaces a live record with a tombstone when `isOwner`
+   * accepts it. A tombstone already in place reports "already-stopped",
+   * so a retried stop (whose first reply was lost) still succeeds.
+   */
+  stop(id: string, now: number, isOwner: (record: LiveShareRecord) => boolean): Promise<StopLiveShareResult>;
   /**
    * Atomically reads, transforms, and writes one record. `mutate` returns
    * the record to store, or null to leave it unchanged. Resolves to the
@@ -85,10 +101,10 @@ export function createFileLiveShareStore(directory: string): LiveShareStore {
     }
   }
 
-  async function readRecord(id: string): Promise<LiveShareRecord | null> {
+  async function readEntry(id: string): Promise<StoredLiveShareEntry | null> {
     try {
       const parsed: unknown = JSON.parse(await fs.readFile(filePathFor(id), "utf8"));
-      return isStoredLiveShareRecord(parsed) ? parsed : null;
+      return isStoredLiveShareEntry(parsed) ? parsed : null;
     } catch (error) {
       if (isErrnoException(error) && error.code === "ENOENT") return null;
       if (error instanceof SyntaxError) return null;
@@ -96,11 +112,11 @@ export function createFileLiveShareStore(directory: string): LiveShareStore {
     }
   }
 
-  async function writeRecord(record: LiveShareRecord): Promise<void> {
+  async function writeEntry(entry: StoredLiveShareEntry): Promise<void> {
     await fs.mkdir(directory, { recursive: true });
-    const target = filePathFor(record.id);
+    const target = filePathFor(entry.id);
     const temp = `${target}.${randomBytes(6).toString("hex")}.tmp`;
-    await fs.writeFile(temp, JSON.stringify(record), "utf8");
+    await fs.writeFile(temp, JSON.stringify(entry), "utf8");
     try {
       await renameWithRetry(temp, target);
     } catch (error) {
@@ -113,24 +129,46 @@ export function createFileLiveShareStore(directory: string): LiveShareStore {
     await fs.rm(filePathFor(id), { force: true });
   }
 
-  async function getFresh(id: string, now: number): Promise<LiveShareRecord | null> {
-    const record = await readRecord(id);
-    if (record === null) return null;
-    if (isLiveShareRecordExpired(record, now)) {
+  async function getFreshEntry(id: string, now: number): Promise<StoredLiveShareEntry | null> {
+    const entry = await readEntry(id);
+    if (entry === null) return null;
+    if (isLiveShareEntryExpired(entry, now)) {
       await removeRecord(id);
       return null;
     }
-    return record;
+    return entry;
+  }
+
+  async function getFresh(id: string, now: number): Promise<LiveShareRecord | null> {
+    const entry = await getFreshEntry(id, now);
+    return entry === null || entry.kind === "stopped" ? null : entry;
   }
 
   return {
     async create(record) {
-      await withLock(record.id, () => writeRecord(record));
+      await withLock(record.id, () => writeEntry(record));
     },
 
     async get(id, now) {
       if (!isValidLiveShareId(id)) return null;
       return getFresh(id, now);
+    },
+
+    async lookup(id, now) {
+      if (!isValidLiveShareId(id)) return null;
+      return getFreshEntry(id, now);
+    },
+
+    async stop(id, now, isOwner) {
+      if (!isValidLiveShareId(id)) return "missing";
+      return withLock(id, async () => {
+        const entry = await getFreshEntry(id, now);
+        if (entry === null) return "missing";
+        if (entry.kind === "stopped") return "already-stopped";
+        if (!isOwner(entry)) return "forbidden";
+        await writeEntry(createLiveShareTombstone(id, now));
+        return "stopped";
+      });
     },
 
     async update(id, now, mutate) {
@@ -139,7 +177,7 @@ export function createFileLiveShareStore(directory: string): LiveShareStore {
         const before = await getFresh(id, now);
         if (before === null) return { before: null, after: null };
         const after = mutate(before);
-        if (after !== null) await writeRecord(after);
+        if (after !== null) await writeEntry(after);
         return { before, after };
       });
     },
@@ -174,8 +212,8 @@ export function createFileLiveShareStore(directory: string): LiveShareStore {
         if (!isValidLiveShareId(id)) continue;
         try {
           await withLock(id, async () => {
-            const record = await readRecord(id);
-            if (record !== null && isLiveShareRecordExpired(record, now)) {
+            const entry = await readEntry(id);
+            if (entry !== null && isLiveShareEntryExpired(entry, now)) {
               await removeRecord(id);
               removed++;
             }

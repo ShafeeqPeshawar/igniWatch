@@ -4,6 +4,7 @@
  * kind-dispatching helpers the store, routes and viewer share. Pure.
  */
 import {
+  LIVE_SHARE_RETENTION_MS,
   isLiveCountdownRecordExpired,
   parseLiveCountdownSnapshot,
   toLiveCountdownSnapshot,
@@ -35,6 +36,41 @@ export function isStoredLiveShareRecord(value: unknown): value is LiveShareRecor
     typeof record.state === "object" &&
     record.state !== null
   );
+}
+
+/**
+ * What's left of a share after its owner confirmed Stop sharing. It holds
+ * no timer state and no owner token, only enough for the viewer to say
+ * "Sharing has ended" instead of "no longer available", including after a
+ * refresh. It is kept for `LIVE_SHARE_RETENTION_MS` after the stop, then
+ * swept like any expired record.
+ */
+export type LiveShareTombstone = { id: string; kind: "stopped"; stoppedAt: number };
+
+/** Anything the store can hold under an id. */
+export type StoredLiveShareEntry = LiveShareRecord | LiveShareTombstone;
+
+/** Body of the 410 a stopped share's GET returns. */
+export const LIVE_SHARE_STOPPED_BODY = { status: "stopped" } as const;
+
+export function createLiveShareTombstone(id: string, serverNow: number): LiveShareTombstone {
+  return { id, kind: "stopped", stoppedAt: serverNow };
+}
+
+export function isStoredLiveShareTombstone(value: unknown): value is LiveShareTombstone {
+  if (typeof value !== "object" || value === null) return false;
+  const tombstone = value as Partial<LiveShareTombstone>;
+  return typeof tombstone.id === "string" && tombstone.kind === "stopped" && typeof tombstone.stoppedAt === "number";
+}
+
+export function isStoredLiveShareEntry(value: unknown): value is StoredLiveShareEntry {
+  return isStoredLiveShareRecord(value) || isStoredLiveShareTombstone(value);
+}
+
+export function isLiveShareEntryExpired(entry: StoredLiveShareEntry, serverNow: number): boolean {
+  return entry.kind === "stopped"
+    ? serverNow - entry.stoppedAt > LIVE_SHARE_RETENTION_MS
+    : isLiveShareRecordExpired(entry, serverNow);
 }
 
 export function isLiveShareRecordExpired(record: LiveShareRecord, serverNow: number): boolean {
