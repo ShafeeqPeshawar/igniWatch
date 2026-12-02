@@ -18,6 +18,8 @@ import { LiveSharePanel } from "@/components/countdown/live-share-panel";
 import { usePomodoroLongBreakShare } from "@/hooks/use-pomodoro-long-break-share";
 import { TimerColourSelector } from "@/components/theme/timer-colour-selector";
 import { useTimerAccent } from "@/hooks/use-timer-accent";
+import { useTimerControlLock } from "@/hooks/use-timer-control-lock";
+import { ControlLockButton, LockableControls } from "@/components/timer-controls/control-lock";
 
 export function PomodoroApp() {
   const pomodoro = usePomodoro();
@@ -63,6 +65,11 @@ export function PomodoroApp() {
     end();
   }, [noteEarlyEnd, end]);
 
+  // "Lock controls": tab-local. Released when the timer stops running: a
+  // phase ending in "awaiting-start" or the session completing. With
+  // auto-start on, phases chain while running, so the lock stays on.
+  const controlLock = useTimerControlLock(pomodoro.status === "running");
+
   usePomodoroShortcuts({
     status: pomodoro.status,
     start: handleStart,
@@ -70,6 +77,7 @@ export function PomodoroApp() {
     resume: pomodoro.resume,
     beginNext: pomodoro.beginNext,
     skip: handleSkip,
+    locked: controlLock.locked,
   });
 
   const announcement = usePomodoroAnnouncement(
@@ -129,10 +137,18 @@ export function PomodoroApp() {
       className={
         focusView.isFocusView
           ? `fixed inset-0 z-50 flex flex-col items-center justify-center overflow-y-auto ${focusViewBackgroundClass(focusView.isOverlay)} px-6 py-8 outline-none`
-          : "relative mx-auto flex w-full max-w-xl flex-col items-center px-6 pb-8 pt-12 sm:pb-10 sm:pt-16"
+          : // pt-16 on phones too: the top-right toolbar (40px tall at top-4)
+            // ends at 56px, so the heading needs to start below it.
+            "relative mx-auto flex w-full max-w-xl flex-col items-center px-6 pb-8 pt-16 sm:pb-10"
       }
     >
-      <div className="absolute right-4 top-4 flex items-center gap-2">
+      <div className="absolute right-4 top-4 z-10 flex items-center gap-2">
+        <ControlLockButton
+          available={pomodoro.status === "running"}
+          locked={controlLock.locked}
+          onLock={controlLock.lock}
+          onUnlock={controlLock.unlock}
+        />
         <SoundMenu
           soundId={sound.soundId}
           onSelect={sound.setSoundId}
@@ -260,19 +276,21 @@ export function PomodoroApp() {
         </>
       )}
 
-      <PomodoroControls
-        status={pomodoro.status}
-        phase={pomodoro.phase}
-        size={focusView.isFocusView ? "focus" : "default"}
-        canStart={canStart}
-        onStart={handleStart}
-        onPause={pomodoro.pause}
-        onResume={pomodoro.resume}
-        onBeginNext={pomodoro.beginNext}
-        onSkip={handleSkip}
-        onEnd={handleEnd}
-        onRestart={pomodoro.restart}
-      />
+      <LockableControls locked={controlLock.locked}>
+        <PomodoroControls
+          status={pomodoro.status}
+          phase={pomodoro.phase}
+          size={focusView.isFocusView ? "focus" : "default"}
+          canStart={canStart}
+          onStart={handleStart}
+          onPause={pomodoro.pause}
+          onResume={pomodoro.resume}
+          onBeginNext={pomodoro.beginNext}
+          onSkip={handleSkip}
+          onEnd={handleEnd}
+          onRestart={pomodoro.restart}
+        />
+      </LockableControls>
 
       {/* Same panel as Countdown (Copy link, QR, Stop sharing). Offered
           only during a running/paused long break; once shared it stays

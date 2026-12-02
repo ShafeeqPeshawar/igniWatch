@@ -16,6 +16,8 @@ import { useLiveCountdownShare } from "@/hooks/use-live-countdown-share";
 import { LiveSharePanel } from "./live-share-panel";
 import { TimerColourSelector } from "@/components/theme/timer-colour-selector";
 import { useTimerAccent } from "@/hooks/use-timer-accent";
+import { useTimerControlLock } from "@/hooks/use-timer-control-lock";
+import { ControlLockButton, LockableControls } from "@/components/timer-controls/control-lock";
 
 const DEFAULT_DURATION_MS = 5 * 60_000;
 
@@ -26,7 +28,11 @@ export function CountdownApp() {
   const focusView = useFocusView(containerRef);
   const timerAccent = useTimerAccent();
 
-  useCountdownShortcuts(countdown);
+  // "Lock controls": tab-local, released when the countdown stops running
+  // (including when it completes, so Stop sound / Restart work as usual).
+  const controlLock = useTimerControlLock(countdown.status === "running");
+
+  useCountdownShortcuts({ ...countdown, locked: controlLock.locked });
 
   // Live sharing: pushes each state change to the server while a share
   // link is active. Runs regardless of focus view; only the panel's UI is
@@ -131,10 +137,18 @@ export function CountdownApp() {
       className={
         focusView.isFocusView
           ? `fixed inset-0 z-50 flex flex-col items-center justify-center overflow-y-auto ${focusViewBackgroundClass(focusView.isOverlay)} px-6 py-8 outline-none`
-          : "relative mx-auto flex w-full max-w-xl flex-col items-center px-6 pb-8 pt-12 sm:pb-10 sm:pt-16"
+          : // pt-16 on phones too: the top-right toolbar (40px tall at top-4)
+            // ends at 56px, so the heading needs to start below it.
+            "relative mx-auto flex w-full max-w-xl flex-col items-center px-6 pb-8 pt-16 sm:pb-10"
       }
     >
-      <div className="absolute right-4 top-4 flex items-center gap-2">
+      <div className="absolute right-4 top-4 z-10 flex items-center gap-2">
+        <ControlLockButton
+          available={countdown.status === "running"}
+          locked={controlLock.locked}
+          onLock={controlLock.lock}
+          onUnlock={controlLock.unlock}
+        />
         <SoundMenu
           soundId={sound.soundId}
           onSelect={sound.setSoundId}
@@ -200,15 +214,17 @@ export function CountdownApp() {
         />
       )}
 
-      <CountdownControls
-        status={countdown.status}
-        size={focusView.isFocusView ? "focus" : "default"}
-        onStart={handleStart}
-        onPause={countdown.pause}
-        onResume={countdown.resume}
-        onReset={countdown.reset}
-        onRestart={countdown.restart}
-      />
+      <LockableControls locked={controlLock.locked}>
+        <CountdownControls
+          status={countdown.status}
+          size={focusView.isFocusView ? "focus" : "default"}
+          onStart={handleStart}
+          onPause={countdown.pause}
+          onResume={countdown.resume}
+          onReset={countdown.reset}
+          onRestart={countdown.restart}
+        />
+      </LockableControls>
 
       {!focusView.isFocusView && (
         <LiveSharePanel

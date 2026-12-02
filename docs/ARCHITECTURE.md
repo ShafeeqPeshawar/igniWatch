@@ -433,6 +433,13 @@ The configured duration is *not* persisted — each visit starts from the same d
 - **Swatches.** The swatch dots use static `bg-[var(--…)]` classes, not an inline `style` attribute. The production CSP (`style-src 'self'`) blocks server-rendered style attributes, and that had left the Analog accent swatch dots blank in production, on World Clock as well.
 - **Keyboard.** Arrow keys now move focus with the selection, following the radiogroup pattern. The colour row carries `data-keyboard-shortcuts="off"`, so Space on a swatch never starts or pauses the timer.
 
+**Timer control lock (deliberately not persisted).** `useTimerControlLock(isRunning)` is plain component state, released during render via `shouldReleaseControlLock` (`src/lib/timing/control-lock.ts`, unit tested) as soon as the timer stops running.
+- **Lifetime.** A reload always starts unlocked. Focus never remounts the timer, so the lock survives entering and leaving it.
+- **Controls.** They are wrapped in `LockableControls`, an unstyled `<fieldset disabled>` that natively disables every button inside (dimmed by their existing `disabled:` styles, out of the tab order, announced as unavailable) without touching the three approved controls components.
+- **Shortcuts.** The Stopwatch, Countdown and Pomodoro hooks take `locked` and call `blockLockedShortcut` (`src/lib/dom/`). Space is swallowed; L, R and S are ignored.
+- **Lock button.** `ControlLockButton` sits in each timer's top-right toolbar, so it stays visible in Focus and fullscreen and doesn't change the control layouts. It is shortcut-exempt, so Space and Enter press it, and it carries a polite status region. Escape (in `useFocusView`) is never blocked.
+- **Untouched by the lock.** The timer engine, completion sounds and live sharing.
+
 **Focus backdrop (not persisted; presentation only).** `useFocusView` now records which mechanism opened the focus view (`"fullscreen"` or `"overlay"`) and exposes `isOverlay`. `focusViewBackgroundClass(isOverlay)` gives real fullscreen the existing `bg-background`, because there is no page behind a fullscreen element. The in-page overlay gets `.focus-overlay-backdrop` (`globals.css`).
 - **Overlay.** The overlay uses the page colour at 78% via `color-mix()` plus `backdrop-filter: blur(10px)`. That rule is applied only inside `@supports` for both features, and is reset to the plain colour under `prefers-reduced-transparency: reduce`, so unsupported browsers keep exactly the previous opaque look.
 - **Sharpness.** `backdrop-filter` only affects content behind the overlay, so the timer, ring and controls inside it are never filtered.

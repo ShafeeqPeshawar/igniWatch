@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import type { StopwatchStatus } from "@/lib/timing/stopwatch";
 import { isTypingTarget } from "@/lib/dom/is-typing-target";
 import { isShortcutExemptTarget } from "@/lib/dom/is-shortcut-exempt-target";
+import { blockLockedShortcut } from "@/lib/dom/block-locked-shortcut";
 
 type StopwatchShortcutActions = {
   status: StopwatchStatus;
@@ -12,6 +13,8 @@ type StopwatchShortcutActions = {
   resume: () => void;
   lap: () => void;
   reset: () => void;
+  /** "Lock controls" is on: no shortcut may change the timer or record a lap. */
+  locked?: boolean;
 };
 
 // Space start/pause/resume, L records a lap, R resets — all disabled while
@@ -24,6 +27,7 @@ export function useStopwatchShortcuts({
   resume,
   lap,
   reset,
+  locked = false,
 }: StopwatchShortcutActions) {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -31,6 +35,7 @@ export function useStopwatchShortcuts({
       if (isTypingTarget(event.target)) return;
       // e.g. the live-share panel: Space/Enter press its focused buttons instead.
       if (isShortcutExemptTarget(event.target)) return;
+      if (blockLockedShortcut(event, locked)) return;
 
       if (event.code === "Space") {
         event.preventDefault();
@@ -52,5 +57,5 @@ export function useStopwatchShortcuts({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [status, start, pause, resume, lap, reset]);
+  }, [status, start, pause, resume, lap, reset, locked]);
 }

@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import type { PomodoroStatus } from "@/lib/timing/pomodoro";
 import { isTypingTarget } from "@/lib/dom/is-typing-target";
 import { isShortcutExemptTarget } from "@/lib/dom/is-shortcut-exempt-target";
+import { blockLockedShortcut } from "@/lib/dom/block-locked-shortcut";
 
 type PomodoroShortcutActions = {
   status: PomodoroStatus;
@@ -12,6 +13,8 @@ type PomodoroShortcutActions = {
   resume: () => void;
   beginNext: () => void;
   skip: () => void;
+  /** "Lock controls" is on: no shortcut may change the timer. */
+  locked?: boolean;
 };
 
 // Space triggers whatever the *visible primary action* currently is (Start /
@@ -21,13 +24,22 @@ type PomodoroShortcutActions = {
 // End Session, per the approved design; Space does nothing at "completed" —
 // Restart/New session are deliberately two distinct, equally-weighted
 // actions there, so neither gets a default keyboard bias.
-export function usePomodoroShortcuts({ status, start, pause, resume, beginNext, skip }: PomodoroShortcutActions) {
+export function usePomodoroShortcuts({
+  status,
+  start,
+  pause,
+  resume,
+  beginNext,
+  skip,
+  locked = false,
+}: PomodoroShortcutActions) {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (isTypingTarget(event.target)) return;
       // e.g. the live-share panel: Space/Enter press its focused buttons instead.
       if (isShortcutExemptTarget(event.target)) return;
+      if (blockLockedShortcut(event, locked)) return;
 
       if (event.code === "Space") {
         if (status === "configuring") {
@@ -55,5 +67,5 @@ export function usePomodoroShortcuts({ status, start, pause, resume, beginNext, 
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [status, start, pause, resume, beginNext, skip]);
+  }, [status, start, pause, resume, beginNext, skip, locked]);
 }
