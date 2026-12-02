@@ -98,12 +98,7 @@ export function StopwatchApp() {
           onLock={controlLock.lock}
           onUnlock={controlLock.unlock}
         />
-        <FocusToggleButton
-          isFocusView={focusView.isFocusView}
-          onToggle={focusView.toggle}
-          enterLabel="Focus workspace"
-          exitLabel="Exit focus workspace"
-        />
+        <FocusToggleButton isFocusView={focusView.isFocusView} onToggle={focusView.toggle} />
       </div>
 
       {!isDigitalWorkspaceActive && !isAnalogWorkspaceActive && (
