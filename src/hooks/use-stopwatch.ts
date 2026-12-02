@@ -17,6 +17,8 @@ import {
   serverClockSnapshot,
   sharedClockStore,
 } from "@/lib/timing/clock-store";
+import { isStopwatchRunStart } from "@/lib/analytics/timer-start";
+import { sendAnalyticsEvent } from "@/lib/analytics/send-analytics-event";
 
 export function useStopwatch() {
   const [state, setState] = useState<StopwatchState>(createStopwatchState);
@@ -30,10 +32,13 @@ export function useStopwatch() {
     serverClockSnapshot,
   );
 
+  // Owner analytics: a timer start is a new run only (from idle), never a
+  // resume or a lap. Decided from the status the user acted on.
   const start = useCallback(() => {
     const timestamp = Date.now();
+    if (isStopwatchRunStart("start", state.status)) sendAnalyticsEvent({ tool: "stopwatch", kind: "start" });
     setState((s) => startStopwatch(s, timestamp));
-  }, []);
+  }, [state.status]);
 
   const pause = useCallback(() => {
     const timestamp = Date.now();

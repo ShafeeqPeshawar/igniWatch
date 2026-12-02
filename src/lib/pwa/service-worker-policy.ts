@@ -76,9 +76,11 @@ export function isShellStaticAssetPath(pathname: string): boolean {
  * per-share links whose whole point is current server state) and every
  * API route (`/api/...`). A cached copy would let a stopped or expired
  * share keep "working" offline, and would retain private links on
- * shared devices.
+ * shared devices. Owner analytics adds `/owner/...`: the sign-in page and
+ * the owner-only dashboard must never be kept in a cache, where a copy of
+ * the counts could outlive sign-out on a shared device.
  */
-export const NEVER_CACHED_PATH_PREFIXES: readonly string[] = ["/live", "/api"];
+export const NEVER_CACHED_PATH_PREFIXES: readonly string[] = ["/live", "/api", "/owner"];
 
 export function isNeverCachedPath(pathname: string): boolean {
   return NEVER_CACHED_PATH_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));

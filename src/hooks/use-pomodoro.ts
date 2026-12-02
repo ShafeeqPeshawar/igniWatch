@@ -29,6 +29,8 @@ import {
   serverClockSnapshot,
   sharedClockStore,
 } from "@/lib/timing/clock-store";
+import { isPomodoroSessionStart } from "@/lib/analytics/timer-start";
+import { sendAnalyticsEvent } from "@/lib/analytics/send-analytics-event";
 import { createPersistedJsonPreferenceStore } from "./persisted-json-preference-store";
 import { createPersistedPreferenceStore } from "./persisted-preference-store";
 
@@ -105,10 +107,14 @@ export function usePomodoro() {
     [commitPlan],
   );
 
+  // Owner analytics: one start per new session (Start, or Restart for a
+  // fresh session). Resume, Skip, the next phase (by hand or auto-start)
+  // and End never count. Decided from the status the user acted on.
   const start = useCallback(() => {
     const timestamp = Date.now();
+    if (isPomodoroSessionStart("start", state.status)) sendAnalyticsEvent({ tool: "pomodoro", kind: "start" });
     setState((s) => startSession(s, timestamp));
-  }, []);
+  }, [state.status]);
 
   const pause = useCallback(() => {
     const timestamp = Date.now();
@@ -134,8 +140,9 @@ export function usePomodoro() {
 
   const restart = useCallback(() => {
     const timestamp = Date.now();
+    if (isPomodoroSessionStart("restart", tickedState.status)) sendAnalyticsEvent({ tool: "pomodoro", kind: "start" });
     setState((s) => restartSession(s, timestamp));
-  }, []);
+  }, [tickedState.status]);
 
   const toggleAutoStart = useCallback(() => commitAutoStart(autoStart ? "off" : "on"), [autoStart, commitAutoStart]);
 

@@ -1,0 +1,164 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { Card } from "@/components/ui/card";
+import { Container } from "@/components/ui/container";
+import type { WindowTotals } from "@/lib/analytics/analytics-model";
+import { loadOwnerAnalytics } from "@/lib/analytics/owner-analytics-data";
+
+export const metadata: Metadata = {
+  title: "Analytics",
+  robots: { index: false, follow: false },
+};
+
+const number = new Intl.NumberFormat("en-US");
+
+function formatDay(dayKey: string): string {
+  const [year, month, day] = dayKey.split("-").map(Number);
+  return new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }).format(
+    Date.UTC(year, month - 1, day),
+  );
+}
+
+function TotalsTable({ caption, visits, starts }: { caption: string; visits: WindowTotals; starts: WindowTotals }) {
+  return (
+    <table className="w-full text-sm">
+      <caption className="sr-only">{caption}</caption>
+      <thead>
+        <tr className="text-xs text-foreground-muted">
+          <td />
+          <th scope="col" className="pb-2 pl-3 text-right font-medium">
+            Today
+          </th>
+          <th scope="col" className="pb-2 pl-3 text-right font-medium">
+            7 days
+          </th>
+          <th scope="col" className="pb-2 pl-3 text-right font-medium">
+            30 days
+          </th>
+        </tr>
+      </thead>
+      <tbody className="tabular-nums">
+        {(
+          [
+            ["Page visits", visits],
+            ["Timer starts", starts],
+          ] as const
+        ).map(([label, totals]) => (
+          <tr key={label} className="border-t border-border">
+            <th scope="row" className="py-2 pr-2 text-left font-normal text-foreground-muted">
+              {label}
+            </th>
+            <td className="py-2 pl-3 text-right font-medium text-foreground">{number.format(totals.today)}</td>
+            <td className="py-2 pl-3 text-right font-medium text-foreground">{number.format(totals.last7Days)}</td>
+            <td className="py-2 pl-3 text-right font-medium text-foreground">{number.format(totals.last30Days)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/**
+ * The owner-only analytics dashboard. Rendered on the server per request.
+ * The session check happens here, before any counts are read, so a
+ * signed-out request gets a redirect and never any data.
+ */
+export default async function OwnerAnalyticsPage() {
+  const data = await loadOwnerAnalytics();
+  if (!data) redirect("/owner/login");
+
+  const { summary, generatedAt } = data;
+  const updated = new Intl.DateTimeFormat("en-GB", { timeZone: summary.timeZone, hour: "2-digit", minute: "2-digit" }).format(generatedAt);
+
+  return (
+    <Container>
+      <div className="flex flex-col gap-8 py-12 sm:py-16">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="text-sm font-medium uppercase tracking-wide text-accent">Owner</p>
+            <h1 className="mt-1 text-2xl font-semibold text-foreground">Analytics</h1>
+            <p className="mt-2 max-w-xl text-sm text-foreground-muted">
+              Page visits and timer starts for Stopwatch, Countdown and Pomodoro. Aggregate counts only: no IP addresses, visitor IDs
+              or location. Days run on {summary.timeZone} time; 7 and 30 days include today. Updated {updated}.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/owner/analytics"
+              className="inline-flex h-10 items-center rounded-md border border-border px-3 text-sm font-medium text-foreground-muted transition-colors hover:border-accent/40 hover:text-foreground"
+            >
+              Refresh
+            </Link>
+            <form method="post" action="/api/owner/logout">
+              <button
+                type="submit"
+                className="inline-flex h-10 items-center rounded-md border border-border px-3 text-sm font-medium text-foreground-muted transition-colors hover:border-accent/40 hover:text-foreground"
+              >
+                Sign out
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <section aria-labelledby="totals-heading" className="flex flex-col gap-4">
+          <h2 id="totals-heading" className="sr-only">
+            Totals
+          </h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Card>
+              <h3 className="mb-3 text-base font-semibold text-accent">All three tools</h3>
+              <TotalsTable caption="All three tools" visits={summary.total.visits} starts={summary.total.starts} />
+            </Card>
+            {summary.tools.map((tool) => (
+              <Card key={tool.tool}>
+                <h3 className="mb-3 text-base font-semibold text-foreground">{tool.label}</h3>
+                <TotalsTable caption={tool.label} visits={tool.visits} starts={tool.starts} />
+              </Card>
+            ))}
+          </div>
+        </section>
+
+        <section aria-labelledby="daily-heading" className="flex flex-col gap-3">
+          <div>
+            <h2 id="daily-heading" className="text-lg font-semibold text-foreground">
+              Last 30 days
+            </h2>
+            <p className="text-sm text-foreground-muted">Each cell shows page visits / timer starts.</p>
+          </div>
+          <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+            <table className="w-full min-w-[32rem] text-sm">
+              <caption className="sr-only">Daily page visits and timer starts, newest first</caption>
+              <thead>
+                <tr className="text-xs text-foreground-muted">
+                  <th scope="col" className="px-4 py-3 text-left font-medium">
+                    Day
+                  </th>
+                  {summary.tools.map((tool) => (
+                    <th key={tool.tool} scope="col" className="px-4 py-3 text-right font-medium">
+                      {tool.label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="tabular-nums">
+                {summary.daily.map((row) => (
+                  <tr key={row.day} className="border-t border-border">
+                    <th scope="row" className="px-4 py-2 text-left font-normal text-foreground-muted">
+                      <time dateTime={row.day}>{row.day === summary.today ? `Today · ${formatDay(row.day)}` : formatDay(row.day)}</time>
+                    </th>
+                    {summary.tools.map((tool) => (
+                      <td key={tool.tool} className="px-4 py-2 text-right text-foreground">
+                        {number.format(row.counts[tool.tool].visits)} / {number.format(row.counts[tool.tool].starts)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </Container>
+  );
+}

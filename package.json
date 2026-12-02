@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "owner:hash-password": "node scripts/hash-owner-password.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.47.0",

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PageVisitBeacon } from "@/components/analytics/page-visit-beacon";
 import { StopwatchApp } from "@/components/stopwatch/stopwatch-app";
 import { StopwatchSeoContent } from "@/components/stopwatch/stopwatch-seo-content";
 import { siteConfig } from "@/lib/site-config";
@@ -25,6 +26,7 @@ export const metadata: Metadata = {
 export default function StopwatchPage() {
   return (
     <>
+      <PageVisitBeacon tool="stopwatch" />
       <StopwatchApp />
       <StopwatchSeoContent />
     </>

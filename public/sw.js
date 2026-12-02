@@ -102,10 +102,10 @@ function isShellStaticAssetPath(pathname) {
   return SHELL_PRECACHE_PATHS.indexOf(pathname) !== -1 || pathname.indexOf("/_next/static/") === 0;
 }
 
-// Live sharing — live-share pages and every API route are never stored
-// in, or served from, any cache (see service-worker-policy.ts's
-// NEVER_CACHED_PATH_PREFIXES for why).
-const NEVER_CACHED_PATH_PREFIXES = ["/live", "/api"];
+// Live sharing — live-share pages, every API route and the owner pages
+// (sign-in, analytics dashboard) are never stored in, or served from, any
+// cache (see service-worker-policy.ts's NEVER_CACHED_PATH_PREFIXES for why).
+const NEVER_CACHED_PATH_PREFIXES = ["/live", "/api", "/owner"];
 
 function isNeverCachedPath(pathname) {
   return NEVER_CACHED_PATH_PREFIXES.some(

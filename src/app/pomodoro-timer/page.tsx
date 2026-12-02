@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PageVisitBeacon } from "@/components/analytics/page-visit-beacon";
 import { PomodoroApp } from "@/components/pomodoro/pomodoro-app";
 import { PomodoroSeoContent } from "@/components/pomodoro/pomodoro-seo-content";
 import { siteConfig } from "@/lib/site-config";
@@ -25,6 +26,7 @@ export const metadata: Metadata = {
 export default function PomodoroTimerPage() {
   return (
     <>
+      <PageVisitBeacon tool="pomodoro" />
       <PomodoroApp />
       <PomodoroSeoContent />
     </>

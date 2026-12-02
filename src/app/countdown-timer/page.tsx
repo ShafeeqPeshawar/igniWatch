@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PageVisitBeacon } from "@/components/analytics/page-visit-beacon";
 import { CountdownApp } from "@/components/countdown/countdown-app";
 import { CountdownSeoContent } from "@/components/countdown/countdown-seo-content";
 import { siteConfig } from "@/lib/site-config";
@@ -25,6 +26,7 @@ export const metadata: Metadata = {
 export default function CountdownTimerPage() {
   return (
     <>
+      <PageVisitBeacon tool="countdown" />
       <CountdownApp />
       <CountdownSeoContent />
     </>
