@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { getFocusWrapTarget } from "./use-focus-view";
+import { focusViewBackgroundClass, getFocusWrapTarget } from "./use-focus-view";
+
+describe("focusViewBackgroundClass", () => {
+  it("blurs the page behind only for the in-page overlay", () => {
+    expect(focusViewBackgroundClass(true)).toBe("focus-overlay-backdrop");
+  });
+
+  it("keeps the plain page colour for real fullscreen (no page behind it)", () => {
+    expect(focusViewBackgroundClass(false)).toBe("bg-background");
+  });
+});
 
 describe("getFocusWrapTarget", () => {
   it("wraps from the last element to the first on Tab", () => {

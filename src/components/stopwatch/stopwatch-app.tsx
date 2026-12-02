@@ -7,7 +7,7 @@ import { useStopwatchShortcuts } from "@/hooks/use-stopwatch-shortcuts";
 import { useStopwatchDisplayMode } from "@/hooks/use-stopwatch-display-mode";
 import { useStopwatchAnalogFace } from "@/hooks/use-stopwatch-analog-face";
 import { useTimerAccent } from "@/hooks/use-timer-accent";
-import { useFocusView } from "@/hooks/use-focus-view";
+import { focusViewBackgroundClass, useFocusView } from "@/hooks/use-focus-view";
 import { useStopwatchDigitalWorkspace, useStopwatchAnalogWorkspace } from "@/hooks/use-stopwatch-workspace-geometry";
 import { useWorkspaceBounds } from "@/hooks/use-workspace-bounds";
 import {
@@ -80,7 +80,7 @@ export function StopwatchApp() {
       data-timer-accent={timerAccent.accent}
       className={
         focusView.isFocusView
-          ? "fixed inset-0 z-50 flex flex-col items-center justify-center overflow-y-auto bg-background px-6 py-8 outline-none"
+          ? `fixed inset-0 z-50 flex flex-col items-center justify-center overflow-y-auto ${focusViewBackgroundClass(focusView.isOverlay)} px-6 py-8 outline-none`
           : "relative mx-auto flex w-full max-w-xl flex-col items-center px-6 py-12 sm:py-16"
       }
     >

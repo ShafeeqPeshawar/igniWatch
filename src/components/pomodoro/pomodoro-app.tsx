@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, Maximize2, Minimize2 } from "lucide-react";
 import { usePomodoro } from "@/hooks/use-pomodoro";
 import { usePomodoroShortcuts } from "@/hooks/use-pomodoro-shortcuts";
-import { useFocusView } from "@/hooks/use-focus-view";
+import { focusViewBackgroundClass, useFocusView } from "@/hooks/use-focus-view";
 import { useCompletionSound } from "@/hooks/use-completion-sound";
 import { formatDurationForAnnouncement } from "@/lib/timing/format";
 import type { PomodoroPhase, PomodoroStatus } from "@/lib/timing/pomodoro";
@@ -128,7 +128,7 @@ export function PomodoroApp() {
       data-timer-accent={timerAccent.accent}
       className={
         focusView.isFocusView
-          ? "fixed inset-0 z-50 flex flex-col items-center justify-center overflow-y-auto bg-background px-6 py-8 outline-none"
+          ? `fixed inset-0 z-50 flex flex-col items-center justify-center overflow-y-auto ${focusViewBackgroundClass(focusView.isOverlay)} px-6 py-8 outline-none`
           : "relative mx-auto flex w-full max-w-xl flex-col items-center px-6 pb-8 pt-12 sm:pb-10 sm:pt-16"
       }
     >

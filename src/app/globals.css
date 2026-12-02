@@ -192,6 +192,34 @@
   --analog-accent: var(--accent);
 }
 
+/* Focus view in-page overlay (used where the Fullscreen API isn't, e.g.
+   iPhone Safari): the page stays rendered underneath, so it shows through
+   softly blurred. backdrop-filter only affects what's *behind* the
+   overlay, never the timer or controls inside it. The plain opaque page
+   colour is the default, kept wherever blur or color-mix() is unsupported
+   and when the user asks for reduced transparency. Real fullscreen never
+   uses this class (nothing of the page is behind it). */
+.focus-overlay-backdrop {
+  background-color: var(--background);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) and
+  (background-color: color-mix(in srgb, white 50%, transparent)) {
+  .focus-overlay-backdrop {
+    background-color: color-mix(in srgb, var(--background) 78%, transparent);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .focus-overlay-backdrop {
+      background-color: var(--background);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+}
+
 [data-timer-accent="graphite"] {
   --accent: var(--analog-accent-graphite);
   --accent-solid: var(--timer-accent-solid-graphite);

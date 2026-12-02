@@ -433,6 +433,11 @@ The configured duration is *not* persisted — each visit starts from the same d
 - **Swatches.** The swatch dots use static `bg-[var(--…)]` classes, not an inline `style` attribute. The production CSP (`style-src 'self'`) blocks server-rendered style attributes, and that had left the Analog accent swatch dots blank in production, on World Clock as well.
 - **Keyboard.** Arrow keys now move focus with the selection, following the radiogroup pattern. The colour row carries `data-keyboard-shortcuts="off"`, so Space on a swatch never starts or pauses the timer.
 
+**Focus backdrop (not persisted; presentation only).** `useFocusView` now records which mechanism opened the focus view (`"fullscreen"` or `"overlay"`) and exposes `isOverlay`. `focusViewBackgroundClass(isOverlay)` gives real fullscreen the existing `bg-background`, because there is no page behind a fullscreen element. The in-page overlay gets `.focus-overlay-backdrop` (`globals.css`).
+- **Overlay.** The overlay uses the page colour at 78% via `color-mix()` plus `backdrop-filter: blur(10px)`. That rule is applied only inside `@supports` for both features, and is reset to the plain colour under `prefers-reduced-transparency: reduce`, so unsupported browsers keep exactly the previous opaque look.
+- **Sharpness.** `backdrop-filter` only affects content behind the overlay, so the timer, ring and controls inside it are never filtered.
+- **Unchanged.** Running state, the timer colour scope and the Stopwatch Focus Workspaces are unaffected.
+
 ## Hosting/deployment
 
 Deliberately not decided yet, and not committed to Vercel specifically. The application avoids Vercel-only APIs so it stays deployable to any Node-capable host or container; this is revisited in its own phase once real hosting/traffic requirements exist.

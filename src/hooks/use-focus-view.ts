@@ -29,12 +29,20 @@ export function getFocusWrapTarget<T>(
  * This is a page-local expanded view, not OS-level always-on-top — no
  * browser API can provide that.
  */
+export type FocusViewMechanism = "fullscreen" | "overlay";
+
 export function useFocusView(containerRef: RefObject<HTMLElement | null>) {
-  const [isFocusView, setIsFocusView] = useState(false);
+  // Which mechanism is showing the focus view, or null when it's closed.
+  // Callers style the two differently: real fullscreen shows only the
+  // element (nothing of the page behind it), while the in-page overlay sits
+  // on top of the still-rendered page.
+  const [mechanism, setMechanism] = useState<FocusViewMechanism | null>(null);
+  const isFocusView = mechanism !== null;
+  const setIsFocusView = useCallback((open: boolean) => setMechanism(open ? "overlay" : null), []);
 
   useEffect(() => {
     const handleFullscreenChange = () => {
-      setIsFocusView(Boolean(document.fullscreenElement));
+      setMechanism(document.fullscreenElement ? "fullscreen" : null);
     };
     document.addEventListener("fullscreenchange", handleFullscreenChange);
     return () => document.removeEventListener("fullscreenchange", handleFullscreenChange);
@@ -51,7 +59,7 @@ export function useFocusView(containerRef: RefObject<HTMLElement | null>) {
     } else {
       setIsFocusView(true);
     }
-  }, [containerRef]);
+  }, [containerRef, setIsFocusView]);
 
   const exit = useCallback(() => {
     if (document.fullscreenElement) {
@@ -59,7 +67,7 @@ export function useFocusView(containerRef: RefObject<HTMLElement | null>) {
     } else {
       setIsFocusView(false);
     }
-  }, []);
+  }, [setIsFocusView]);
 
   const toggle = useCallback(() => {
     if (isFocusView) exit();
@@ -134,5 +142,18 @@ export function useFocusView(containerRef: RefObject<HTMLElement | null>) {
     };
   }, [isFocusView, containerRef]);
 
-  return { isFocusView, toggle };
+  return { isFocusView, isOverlay: mechanism === "overlay", toggle };
+}
+
+/**
+ * Background for the focus view container. Real fullscreen keeps the plain
+ * opaque page colour (there's no page behind it to show). The in-page
+ * overlay gets `focus-overlay-backdrop` (globals.css): a translucent page
+ * colour with a subtle backdrop blur, so the page shows softly behind the
+ * timer. That class falls back to the same plain colour where blur isn't
+ * supported or reduced transparency is requested. The blur applies only to
+ * what's behind the container, never to the timer or its controls.
+ */
+export function focusViewBackgroundClass(isOverlay: boolean): string {
+  return isOverlay ? "focus-overlay-backdrop" : "bg-background";
 }
