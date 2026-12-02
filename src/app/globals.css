@@ -24,8 +24,11 @@
   --foreground-muted: #6b6862;
   --border: #e7e4df;
 
-  /* Vivid ember: icons, large text, decorative accents (3:1 min contrast) */
-  --accent: #e2622b;
+  /* Vivid ember: icons, large text, decorative accents (3:1 min contrast).
+     --accent-ember is the fixed brand value; --accent is what everything
+     renders with, and a timer colour scope (below) may override it. */
+  --accent-ember: #e2622b;
+  --accent: var(--accent-ember);
   /* Deep ember: solid buttons and small interactive text (~5:1 with white text) */
   --accent-solid: #b84e1c;
   --accent-solid-hover: #9c4118;
@@ -45,6 +48,15 @@
   --analog-accent-graphite: #3a3f47;
   --analog-accent: var(--accent);
 
+  /* Timer colour solids (button fills, white text >= 4.5:1). The vivid
+     values reuse the --analog-accent-* tokens above. */
+  --timer-accent-solid-precision-blue: #2459c4;
+  --timer-accent-solid-hover-precision-blue: #1d4aa6;
+  --timer-accent-solid-emerald: #1f7556;
+  --timer-accent-solid-hover-emerald: #18604a;
+  --timer-accent-solid-graphite: #3a3f47;
+  --timer-accent-solid-hover-graphite: #2a2e34;
+
   --shadow-sm-raw: 0 1px 2px rgba(28, 27, 25, 0.06);
   --shadow-md-raw: 0 4px 12px rgba(28, 27, 25, 0.08);
   --shadow-lg-raw: 0 16px 40px rgba(28, 27, 25, 0.12);
@@ -60,7 +72,8 @@
   --foreground-muted: #a8a39a;
   --border: #322f2a;
 
-  --accent: #f0793d;
+  --accent-ember: #f0793d;
+  --accent: var(--accent-ember);
   --accent-solid: #b84e1c;
   --accent-solid-hover: #cf5c22;
   --ring: #f0793d;
@@ -70,6 +83,14 @@
   --analog-accent-emerald: #3fb98e;
   --analog-accent-graphite: #8b93a3;
   --analog-accent: var(--accent);
+
+  /* Dark solids also keep >= 3:1 against the dark background. */
+  --timer-accent-solid-precision-blue: #2c64d4;
+  --timer-accent-solid-hover-precision-blue: #2459c4;
+  --timer-accent-solid-emerald: #1f7556;
+  --timer-accent-solid-hover-emerald: #237f5e;
+  --timer-accent-solid-graphite: #636a78;
+  --timer-accent-solid-hover-graphite: #6e7585;
 
   --shadow-sm-raw: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-md-raw: 0 4px 16px rgba(0, 0, 0, 0.45);
@@ -146,6 +167,37 @@
 
 [data-analog-accent="graphite"] {
   --analog-accent: var(--analog-accent-graphite);
+}
+
+/* Timer colour scope. Set only on the Stopwatch, Countdown and Pomodoro
+   tool sections (never <html>/<body>, the header, or the live viewer), so
+   the timer display, its controls and its focus rings recolour while the
+   rest of the site keeps the brand accent. Same exact-match discipline as
+   the analog rules above: "ember" (and any unknown value) matches nothing
+   and keeps the inherited default. --analog-accent is re-derived here so
+   the Stopwatch's analog dial follows the timer colour. */
+[data-timer-accent="precision-blue"] {
+  --accent: var(--analog-accent-precision-blue);
+  --accent-solid: var(--timer-accent-solid-precision-blue);
+  --accent-solid-hover: var(--timer-accent-solid-hover-precision-blue);
+  --ring: var(--analog-accent-precision-blue);
+  --analog-accent: var(--accent);
+}
+
+[data-timer-accent="emerald"] {
+  --accent: var(--analog-accent-emerald);
+  --accent-solid: var(--timer-accent-solid-emerald);
+  --accent-solid-hover: var(--timer-accent-solid-hover-emerald);
+  --ring: var(--analog-accent-emerald);
+  --analog-accent: var(--accent);
+}
+
+[data-timer-accent="graphite"] {
+  --accent: var(--analog-accent-graphite);
+  --accent-solid: var(--timer-accent-solid-graphite);
+  --accent-solid-hover: var(--timer-accent-solid-hover-graphite);
+  --ring: var(--analog-accent-graphite);
+  --analog-accent: var(--accent);
 }
 
 @layer base {

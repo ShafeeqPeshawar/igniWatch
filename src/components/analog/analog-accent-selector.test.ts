@@ -25,8 +25,14 @@ describe("ANALOG_ACCENT_SWATCHES", () => {
     }
   });
 
-  it("has Ember reference the global --accent token rather than a duplicated analog-only value", () => {
+  it("colours each dot with a static class for the same token (no inline style, which the CSP blocks)", () => {
+    for (const swatch of ANALOG_ACCENT_SWATCHES) {
+      expect(swatch.swatchClass).toBe(`bg-[${swatch.colorVar}]`);
+    }
+  });
+
+  it("has Ember reference the fixed brand --accent-ember token (not --accent, which a timer colour scope overrides)", () => {
     const ember = ANALOG_ACCENT_SWATCHES.find((swatch) => swatch.id === "ember");
-    expect(ember?.colorVar).toBe("var(--accent)");
+    expect(ember?.colorVar).toBe("var(--accent-ember)");
   });
 });

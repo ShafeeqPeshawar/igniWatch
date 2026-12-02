@@ -15,11 +15,12 @@ export const STOPWATCH_ANALOG_ACCENT_STORAGE_KEY = "igniwatch-stopwatch-analog-a
  * `accent`/`accent-solid` tokens, buttons, links, or focus rings — see
  * lib/analog/analog-preferences.ts.
  *
- * Wired to the Stopwatch's analog rendering as of Phase 6E5.3 — the
- * resolved value flows into a `data-analog-accent` attribute on the
- * smallest wrapper containing the analog instrument (see
- * `stopwatch-display.tsx`), which the Phase 6E5.2 CSS foundation resolves
- * to the corresponding colour, scoped to that subtree only.
+ * **No longer rendered or written.** The shared timer colour
+ * (`use-timer-accent.ts`) replaced the Stopwatch's Analog-only Accent row
+ * and now drives the dial's `data-analog-accent`. This key is still read
+ * as the timer colour's fallback until one is saved, so an existing analog
+ * choice carries over; it is kept (never rewritten or removed) so a
+ * rollback finds it intact.
  */
 export const stopwatchAnalogAccentStore = createPersistedPreferenceStore<AnalogAccent>(
   STOPWATCH_ANALOG_ACCENT_STORAGE_KEY,

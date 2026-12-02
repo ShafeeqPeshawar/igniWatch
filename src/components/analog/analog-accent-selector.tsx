@@ -36,11 +36,38 @@ type AnalogAccentSelectorProps = {
  */
 // Exported (not just a local constant) so it has a plain, non-JSX,
 // non-DOM-dependent testable surface — see analog-accent-selector.test.ts.
-export const ANALOG_ACCENT_SWATCHES: ReadonlyArray<{ id: AnalogAccent; label: string; colorVar: string }> = [
-  { id: "ember", label: "Ember", colorVar: "var(--accent)" },
-  { id: "precision-blue", label: "Precision Blue", colorVar: "var(--analog-accent-precision-blue)" },
-  { id: "emerald", label: "Emerald", colorVar: "var(--analog-accent-emerald)" },
-  { id: "graphite", label: "Graphite", colorVar: "var(--analog-accent-graphite)" },
+//
+// `swatchClass` is a complete, static utility class per swatch (so Tailwind
+// sees it at build time), not an inline `style` attribute: the production
+// CSP is `style-src 'self'`, which blocks server-rendered style attributes
+// and left the dots blank. `colorVar` is the same token, kept as data.
+export const ANALOG_ACCENT_SWATCHES: ReadonlyArray<{
+  id: AnalogAccent;
+  label: string;
+  colorVar: string;
+  swatchClass: string;
+}> = [
+  // --accent-ember, not --accent: inside a timer colour scope --accent is
+  // the *selected* colour, and the Ember swatch must still show Ember.
+  { id: "ember", label: "Ember", colorVar: "var(--accent-ember)", swatchClass: "bg-[var(--accent-ember)]" },
+  {
+    id: "precision-blue",
+    label: "Precision Blue",
+    colorVar: "var(--analog-accent-precision-blue)",
+    swatchClass: "bg-[var(--analog-accent-precision-blue)]",
+  },
+  {
+    id: "emerald",
+    label: "Emerald",
+    colorVar: "var(--analog-accent-emerald)",
+    swatchClass: "bg-[var(--analog-accent-emerald)]",
+  },
+  {
+    id: "graphite",
+    label: "Graphite",
+    colorVar: "var(--analog-accent-graphite)",
+    swatchClass: "bg-[var(--analog-accent-graphite)]",
+  },
 ];
 
 export function AnalogAccentSelector({ value, onChange, ariaLabel }: AnalogAccentSelectorProps) {
@@ -57,6 +84,10 @@ export function AnalogAccentSelector({ value, onChange, ariaLabel }: AnalogAccen
     if (nextIndex !== null) {
       event.preventDefault();
       onChange(ANALOG_ACCENT_SWATCHES[nextIndex].id);
+      // Roving tabindex: focus follows the selection, so the focused swatch
+      // is never the one that just became tabIndex -1.
+      const next = event.currentTarget.parentElement?.children[nextIndex];
+      if (next instanceof HTMLElement) next.focus();
     }
   };
 
@@ -79,11 +110,7 @@ export function AnalogAccentSelector({ value, onChange, ariaLabel }: AnalogAccen
               selected ? "border-foreground" : "border-transparent hover:border-border"
             }`}
           >
-            <span
-              aria-hidden="true"
-              className="h-4 w-4 rounded-full border border-border/50"
-              style={{ backgroundColor: swatch.colorVar }}
-            />
+            <span aria-hidden="true" className={`h-4 w-4 rounded-full border border-border/50 ${swatch.swatchClass}`} />
           </button>
         );
       })}

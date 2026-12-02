@@ -16,12 +16,15 @@ import { SessionProgress } from "./session-progress";
 import { SoundMenu } from "@/components/audio/sound-menu";
 import { LiveSharePanel } from "@/components/countdown/live-share-panel";
 import { usePomodoroLongBreakShare } from "@/hooks/use-pomodoro-long-break-share";
+import { TimerColourSelector } from "@/components/theme/timer-colour-selector";
+import { useTimerAccent } from "@/hooks/use-timer-accent";
 
 export function PomodoroApp() {
   const pomodoro = usePomodoro();
   const sound = useCompletionSound();
   const containerRef = useRef<HTMLDivElement>(null);
   const focusView = useFocusView(containerRef);
+  const timerAccent = useTimerAccent();
 
   // Gates the "Start" action only — every other control (Pause/Resume/
   // Skip/Restart/etc.) is unaffected, since only an unstarted Custom plan
@@ -122,6 +125,7 @@ export function PomodoroApp() {
       ref={containerRef}
       aria-label="Pomodoro timer"
       tabIndex={-1}
+      data-timer-accent={timerAccent.accent}
       className={
         focusView.isFocusView
           ? "fixed inset-0 z-50 flex flex-col items-center justify-center overflow-y-auto bg-background px-6 py-8 outline-none"
@@ -152,6 +156,12 @@ export function PomodoroApp() {
       </div>
 
       <h1 className="text-sm font-medium uppercase tracking-wide text-accent">Pomodoro Timer</h1>
+
+      {!focusView.isFocusView && (
+        <div className="mt-3">
+          <TimerColourSelector value={timerAccent.accent} onChange={timerAccent.setAccent} />
+        </div>
+      )}
 
       {/* Phase 9H layout-stability fix, round 2: this line is now always
           rendered (not conditionally mounted) across every status where

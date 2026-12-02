@@ -6,7 +6,7 @@ import { useStopwatch } from "@/hooks/use-stopwatch";
 import { useStopwatchShortcuts } from "@/hooks/use-stopwatch-shortcuts";
 import { useStopwatchDisplayMode } from "@/hooks/use-stopwatch-display-mode";
 import { useStopwatchAnalogFace } from "@/hooks/use-stopwatch-analog-face";
-import { useStopwatchAnalogAccent } from "@/hooks/use-stopwatch-analog-accent";
+import { useTimerAccent } from "@/hooks/use-timer-accent";
 import { useFocusView } from "@/hooks/use-focus-view";
 import { useStopwatchDigitalWorkspace, useStopwatchAnalogWorkspace } from "@/hooks/use-stopwatch-workspace-geometry";
 import { useWorkspaceBounds } from "@/hooks/use-workspace-bounds";
@@ -25,7 +25,7 @@ import { LapList } from "./lap-list";
 import { ShortcutsHint } from "./shortcuts-hint";
 import { DisplayModeToggle } from "./display-mode-toggle";
 import { AnalogFaceSelector } from "@/components/analog/analog-face-selector";
-import { AnalogAccentSelector } from "@/components/analog/analog-accent-selector";
+import { TimerColourSelector } from "@/components/theme/timer-colour-selector";
 import { WorkspaceWidget } from "@/components/workspace/workspace-widget";
 import { LiveSharePanel } from "@/components/countdown/live-share-panel";
 import { useLiveStopwatchShare } from "@/hooks/use-live-stopwatch-share";
@@ -47,7 +47,9 @@ export function StopwatchApp() {
   const stopwatch = useStopwatch();
   const displayMode = useStopwatchDisplayMode();
   const analogFace = useStopwatchAnalogFace();
-  const analogAccent = useStopwatchAnalogAccent();
+  // The shared timer colour also drives the analog dial's accent, so the
+  // former Analog-only "Accent" row is gone (its saved value seeds this).
+  const timerAccent = useTimerAccent();
   const containerRef = useRef<HTMLDivElement>(null);
   const focusView = useFocusView(containerRef);
   const digitalWorkspace = useStopwatchDigitalWorkspace();
@@ -55,16 +57,16 @@ export function StopwatchApp() {
   const isDigitalWorkspaceActive = focusView.isFocusView && displayMode.mode === "digital";
   const isAnalogWorkspaceActive = focusView.isFocusView && displayMode.mode === "analog";
   // One shared bounds measurement for whichever workspace (Digital or
-  // Analog — mutually exclusive by `displayMode.mode`) is currently
+  // Analog â€” mutually exclusive by `displayMode.mode`) is currently
   // active, rather than two independent `ResizeObserver` instances
   // measuring the exact same container. Digital's own measured value is
-  // byte-for-byte identical either way — this only avoids a redundant
+  // byte-for-byte identical either way â€” this only avoids a redundant
   // second observer, never changes what Digital sees.
   const workspaceBounds = useWorkspaceBounds(containerRef, isDigitalWorkspaceActive || isAnalogWorkspaceActive);
 
   useStopwatchShortcuts(stopwatch);
 
-  // Live sharing (elapsed time and running/paused only — laps stay here).
+  // Live sharing (elapsed time and running/paused only â€” laps stay here).
   // Runs in every view; only the panel is hidden in focus view.
   const liveShare = useLiveStopwatchShare(stopwatch);
 
@@ -75,6 +77,7 @@ export function StopwatchApp() {
       ref={containerRef}
       aria-label="Stopwatch"
       tabIndex={-1}
+      data-timer-accent={timerAccent.accent}
       className={
         focusView.isFocusView
           ? "fixed inset-0 z-50 flex flex-col items-center justify-center overflow-y-auto bg-background px-6 py-8 outline-none"
@@ -109,21 +112,10 @@ export function StopwatchApp() {
               <AnalogFaceSelector face={analogFace.face} onChange={analogFace.setFace} ariaLabel="Stopwatch analog face" />
             )}
           </div>
-          {/* A second, visually quieter row — kept separate from the mode/
+          {/* A second, visually quieter row â€” kept separate from the mode/
               face row above rather than squeezed into it, per the approved
-              Phase 6E5.3 placement. */}
-          {displayMode.mode === "analog" && (
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-foreground-muted" aria-hidden="true">
-                Accent
-              </span>
-              <AnalogAccentSelector
-                value={analogAccent.accent}
-                onChange={analogAccent.setAccent}
-                ariaLabel="Stopwatch analog accent"
-              />
-            </div>
-          )}
+              Phase 6E5.3 placement. Now shown in every mode. */}
+          <TimerColourSelector value={timerAccent.accent} onChange={timerAccent.setAccent} />
         </div>
       )}
 
@@ -144,7 +136,7 @@ export function StopwatchApp() {
             elapsedMs={stopwatch.elapsedMs}
             mode={displayMode.mode}
             face={analogFace.face}
-            accent={analogAccent.accent}
+            accent={timerAccent.accent}
             size="focus"
           />
 
@@ -176,7 +168,7 @@ export function StopwatchApp() {
             elapsedMs={stopwatch.elapsedMs}
             mode={displayMode.mode}
             face={analogFace.face}
-            accent={analogAccent.accent}
+            accent={timerAccent.accent}
             size="focus"
             workspaceDialSize
           />
@@ -197,7 +189,7 @@ export function StopwatchApp() {
             elapsedMs={stopwatch.elapsedMs}
             mode={displayMode.mode}
             face={analogFace.face}
-            accent={analogAccent.accent}
+            accent={timerAccent.accent}
             size={focusView.isFocusView ? "focus" : "default"}
           />
 
@@ -230,7 +222,7 @@ export function StopwatchApp() {
       {!focusView.isFocusView && <ShortcutsHint />}
       {!focusView.isFocusView && <LapList laps={stopwatch.laps} />}
 
-      {/* Announces discrete state changes only (start/pause/resume/reset/lap) —
+      {/* Announces discrete state changes only (start/pause/resume/reset/lap) â€”
           never the continuously ticking display, which would otherwise be
           read aloud dozens of times a second. */}
       <p className="sr-only" role="status" aria-live="polite">
@@ -242,7 +234,7 @@ export function StopwatchApp() {
 
 // Adjusts state during render when status/laps change since the last render
 // (comparing against useState-tracked previous values), rather than in a
-// useEffect — the pattern React's own docs recommend for "state derived from
+// useEffect â€” the pattern React's own docs recommend for "state derived from
 // a prop change", since it avoids committing an extra, momentarily-stale
 // render before an effect would otherwise correct it.
 function useStopwatchAnnouncement(

@@ -14,6 +14,8 @@ import { DurationEditor } from "./duration-editor";
 import { SoundMenu } from "@/components/audio/sound-menu";
 import { useLiveCountdownShare } from "@/hooks/use-live-countdown-share";
 import { LiveSharePanel } from "./live-share-panel";
+import { TimerColourSelector } from "@/components/theme/timer-colour-selector";
+import { useTimerAccent } from "@/hooks/use-timer-accent";
 
 const DEFAULT_DURATION_MS = 5 * 60_000;
 
@@ -22,6 +24,7 @@ export function CountdownApp() {
   const sound = useCompletionSound();
   const containerRef = useRef<HTMLDivElement>(null);
   const focusView = useFocusView(containerRef);
+  const timerAccent = useTimerAccent();
 
   useCountdownShortcuts(countdown);
 
@@ -124,6 +127,7 @@ export function CountdownApp() {
       ref={containerRef}
       aria-label="Countdown timer"
       tabIndex={-1}
+      data-timer-accent={timerAccent.accent}
       className={
         focusView.isFocusView
           ? "fixed inset-0 z-50 flex flex-col items-center justify-center overflow-y-auto bg-background px-6 py-8 outline-none"
@@ -154,6 +158,12 @@ export function CountdownApp() {
       </div>
 
       <h1 className="text-sm font-medium uppercase tracking-wide text-accent">Countdown Timer</h1>
+
+      {!focusView.isFocusView && (
+        <div className="mt-3">
+          <TimerColourSelector value={timerAccent.accent} onChange={timerAccent.setAccent} />
+        </div>
+      )}
 
       {isCompleted && (
         <div className="mt-3 flex animate-[completion-in_400ms_ease-out] flex-col items-center gap-2">
