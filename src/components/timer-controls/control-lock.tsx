@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { Lock } from "lucide-react";
+import { ButtonTooltip, TOOLTIP_TRIGGER_CLASS, useTooltipDismiss } from "@/components/ui/tooltip";
 
 type ControlLockButtonProps = {
   /** Offer the button (timers show it only while running). */
@@ -20,12 +21,17 @@ type ControlLockButtonProps = {
  * - Locked: a filled pill with a visible "Unlock" label, named "Unlock
  *   controls" (the visible text is part of the accessible name).
  *
+ * Tooltip: the shared toolbar `ButtonTooltip` (same look, placement, hover/
+ * keyboard-focus behaviour and Escape dismissal as Full screen), not `title`.
+ *
  * `data-keyboard-shortcuts="off"` lets Space/Enter press this button instead
  * of reaching the timer's own Space shortcut. The polite status region is
  * always mounted, so "Controls locked/unlocked" is announced reliably.
  */
 export function ControlLockButton({ available, locked, onLock, onUnlock }: ControlLockButtonProps) {
   const [announcement, setAnnouncement] = useState("");
+  const tooltip = useTooltipDismiss();
+  const label = locked ? "Unlock controls" : "Lock controls";
 
   const toggle = () => {
     if (locked) {
@@ -43,16 +49,17 @@ export function ControlLockButton({ available, locked, onLock, onUnlock }: Contr
         <button
           type="button"
           onClick={toggle}
-          aria-label={locked ? "Unlock controls" : "Lock controls"}
-          title={locked ? "Unlock controls" : "Lock controls"}
-          className={
+          aria-label={label}
+          {...tooltip.triggerProps}
+          className={`${TOOLTIP_TRIGGER_CLASS} ${
             locked
-              ? "inline-flex h-10 items-center gap-1.5 rounded-md bg-accent-solid px-3 text-sm font-medium text-white transition-colors duration-150 hover:bg-accent-solid-hover"
+              ? "inline-flex h-10 items-center gap-1.5 rounded-md border border-transparent bg-accent-solid px-3 text-sm font-medium text-white transition-colors duration-150 hover:bg-accent-solid-hover"
               : "inline-flex h-10 w-10 items-center justify-center rounded-md border border-border text-foreground-muted transition-colors duration-150 hover:border-accent/40 hover:text-foreground"
-          }
+          }`}
         >
           <Lock className="h-[18px] w-[18px]" aria-hidden="true" />
           {locked && "Unlock"}
+          <ButtonTooltip label={label} dismissed={tooltip.dismissed} />
         </button>
       )}
       <span className="sr-only" role="status" aria-live="polite">
