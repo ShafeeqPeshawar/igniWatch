@@ -71,6 +71,22 @@ export function moveLocationDown(locations: readonly SavedLocation[], id: string
   return swap(locations, index, index + 1);
 }
 
+/**
+ * Moves a location to `toIndex` in the resulting list (drag-and-drop
+ * reordering). `toIndex` is clamped to the list; a missing id or an
+ * unchanged position returns an unchanged copy, like the moves above.
+ */
+export function moveLocationTo(locations: readonly SavedLocation[], id: string, toIndex: number): SavedLocation[] {
+  const from = locations.findIndex((location) => location.id === id);
+  if (from === -1 || !Number.isFinite(toIndex)) return [...locations];
+  const to = Math.min(locations.length - 1, Math.max(0, Math.trunc(toIndex)));
+  if (to === from) return [...locations];
+  const next = [...locations];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved);
+  return next;
+}
+
 // --- First-visit example locations -------------------------------------
 
 /**

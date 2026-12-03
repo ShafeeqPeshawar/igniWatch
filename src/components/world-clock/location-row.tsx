@@ -1,4 +1,5 @@
-import { ChevronDown, ChevronUp, X } from "lucide-react";
+import type { KeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
+import { ChevronDown, ChevronUp, GripVertical, X } from "lucide-react";
 import type { SavedLocation } from "@/lib/timezone/saved-location";
 import {
   formatDifferenceLabel,
@@ -22,6 +23,14 @@ type LocationRowProps = {
   onRemove: (id: string) => void;
   onMoveUp: (id: string) => void;
   onMoveDown: (id: string) => void;
+  /** This row's drag offset in px while it is being dragged; null otherwise. */
+  dragOffsetY?: number | null;
+  /** While another row is dragged: how far this row slides to open the landing gap. Null when no drag is active. */
+  shiftY?: number | null;
+  onGripPointerDown?: (id: string, event: ReactPointerEvent<HTMLButtonElement>) => void;
+  onGripPointerMove?: (event: ReactPointerEvent<HTMLButtonElement>) => void;
+  onGripPointerUp?: (event: ReactPointerEvent<HTMLButtonElement>) => void;
+  onGripPointerCancel?: (event: ReactPointerEvent<HTMLButtonElement>) => void;
 };
 
 const DAY_LABEL: Record<"yesterday" | "tomorrow", string> = {
@@ -45,7 +54,24 @@ export function LocationRow({
   onRemove,
   onMoveUp,
   onMoveDown,
+  dragOffsetY = null,
+  shiftY = null,
+  onGripPointerDown,
+  onGripPointerMove,
+  onGripPointerUp,
+  onGripPointerCancel,
 }: LocationRowProps) {
+  const isDragging = dragOffsetY !== null;
+  // The grip also answers Arrow Up/Down, the same moves as the arrow buttons.
+  const onGripKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === "ArrowUp" && !isFirst) {
+      event.preventDefault();
+      onMoveUp(location.id);
+    } else if (event.key === "ArrowDown" && !isLast) {
+      event.preventDefault();
+      onMoveDown(location.id);
+    }
+  };
   const isReady = now > 0;
   const dayRelationship = isReady ? getDayRelationship(now, location.timeZone, localTimeZone) : "today";
   const dayBadge = dayRelationship === "yesterday" || dayRelationship === "tomorrow" ? DAY_LABEL[dayRelationship] : null;
@@ -55,10 +81,52 @@ export function LocationRow({
     : "";
 
   return (
-    <li className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-      <div className="min-w-0">
-        <p className="truncate text-lg font-semibold text-foreground">{location.city}</p>
-        <p className="truncate text-sm text-foreground-muted">{location.country}</p>
+    <li
+      data-location-id={location.id}
+      // While dragged, the row lifts (surface, shadow, above its
+      // neighbours) and follows the pointer. Its neighbours slide aside
+      // (animated) to open the gap it will drop into; when the drag ends
+      // the shift and the transition are removed in the same render, so
+      // the committed order appears without a second animation.
+      style={
+        isDragging
+          ? { transform: `translateY(${dragOffsetY}px)` }
+          : shiftY
+            ? { transform: `translateY(${shiftY}px)` }
+            : undefined
+      }
+      className={`flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6 ${
+        isDragging
+          ? "relative z-10 -mx-3 rounded-xl bg-surface px-3 shadow-lg ring-1 ring-border"
+          : shiftY !== null
+            ? "transition-transform duration-150 ease-out motion-reduce:transition-none"
+            : ""
+      }`}
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        {editMode && (
+          <button
+            type="button"
+            aria-label={`Drag to reorder ${location.city}`}
+            title="Drag to reorder"
+            onPointerDown={(event) => onGripPointerDown?.(location.id, event)}
+            onPointerMove={onGripPointerMove}
+            onPointerUp={onGripPointerUp}
+            onPointerCancel={onGripPointerCancel}
+            onKeyDown={onGripKeyDown}
+            // touch-none on the grip only: dragging here moves the row,
+            // swiping anywhere else still scrolls the page.
+            className={`-ml-2 inline-flex h-11 w-8 shrink-0 touch-none items-center justify-center rounded-md text-foreground-muted transition-colors duration-150 hover:bg-background hover:text-foreground ${
+              isDragging ? "cursor-grabbing text-foreground" : "cursor-grab"
+            }`}
+          >
+            <GripVertical className="h-5 w-5" aria-hidden="true" />
+          </button>
+        )}
+        <div className="min-w-0">
+          <p className="truncate text-lg font-semibold text-foreground">{location.city}</p>
+          <p className="truncate text-sm text-foreground-muted">{location.country}</p>
+        </div>
       </div>
 
       <div className="flex items-center gap-4 sm:gap-6">

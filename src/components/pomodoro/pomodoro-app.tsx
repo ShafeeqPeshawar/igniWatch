@@ -21,6 +21,7 @@ import { useTimerAccent } from "@/hooks/use-timer-accent";
 import { useTimerControlLock } from "@/hooks/use-timer-control-lock";
 import { ControlLockButton, LockableControls } from "@/components/timer-controls/control-lock";
 import { FocusToggleButton } from "@/components/timer-controls/focus-toggle-button";
+import { ToolTitle } from "@/components/ui/tool-title";
 
 export function PomodoroApp() {
   const pomodoro = usePomodoro();
@@ -161,7 +162,7 @@ export function PomodoroApp() {
         <FocusToggleButton isFocusView={focusView.isFocusView} onToggle={focusView.toggle} />
       </div>
 
-      <h1 className="text-sm font-medium uppercase tracking-wide text-accent">Pomodoro Timer</h1>
+      <ToolTitle>Pomodoro Timer</ToolTitle>
 
       {!focusView.isFocusView && (
         <div className="mt-3">
