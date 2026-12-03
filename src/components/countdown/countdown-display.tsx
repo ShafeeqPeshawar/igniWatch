@@ -1,3 +1,9 @@
+import {
+  COUNTDOWN_RING_CENTER,
+  countdownRemainingFraction,
+  countdownRingTip,
+  shouldShowCountdownRingMarker,
+} from "@/lib/timing/countdown-ring";
 import { formatCountdownTime, formatDurationForAnnouncement } from "@/lib/timing/format";
 
 const PROGRESS_RADIUS = 92;
@@ -9,6 +15,10 @@ const PROGRESS_CIRCUMFERENCE = 2 * Math.PI * PROGRESS_RADIUS;
 // strokes" structure; at 1.25 units it simply wasn't thick enough for
 // either ring to read clearly against the other.
 const PROGRESS_STROKE_WIDTH = 5;
+// The filled dot on the arc's moving end: a little wider than the stroke so
+// it reads as a marker, small enough that the digits stay the focus.
+// 92 + 6.5 = 98.5, still inside the 100-unit viewBox edge.
+const PROGRESS_MARKER_RADIUS = 6.5;
 const URGENT_THRESHOLD_MS = 10_000;
 
 type CountdownDisplayProps = {
@@ -45,7 +55,7 @@ export function CountdownDisplay({
   // digit count, and so the rendered width, constant for the whole run.
   const showHours = durationMs >= 3_600_000;
 
-  const remainingFraction = durationMs > 0 ? remainingMs / durationMs : 0;
+  const remainingFraction = countdownRemainingFraction(remainingMs, durationMs);
   // At completion the ring shows as a deliberate full circle (a "done"
   // badge) rather than the fully-drained, nearly-invisible arc the plain
   // remaining-fraction math would otherwise produce — see
@@ -54,6 +64,11 @@ export function CountdownDisplay({
   // both carry that independently).
   const dashOffset = isCompleted ? 0 : PROGRESS_CIRCUMFERENCE * (1 - remainingFraction);
   const isUrgent = !isCompleted && remainingMs > 0 && remainingMs <= URGENT_THRESHOLD_MS;
+  // Same fraction as the arc, so the marker is always on its tip: it moves
+  // only when the remaining time does (still while paused, back at 12
+  // o'clock after a reset) and is hidden at zero so the ring reads as empty.
+  const showMarker = shouldShowCountdownRingMarker(remainingMs, durationMs, isCompleted);
+  const markerTip = countdownRingTip(remainingFraction, PROGRESS_RADIUS);
 
   const textSizeClasses =
     size === "focus"
@@ -82,16 +97,16 @@ export function CountdownDisplay({
           progress" this component must avoid. */}
       <svg viewBox="0 0 200 200" aria-hidden="true" className="absolute inset-0 h-full w-full -rotate-90">
         <circle
-          cx="100"
-          cy="100"
+          cx={COUNTDOWN_RING_CENTER}
+          cy={COUNTDOWN_RING_CENTER}
           r={PROGRESS_RADIUS}
           fill="none"
           strokeWidth={PROGRESS_STROKE_WIDTH}
           className="stroke-border transition-colors duration-150"
         />
         <circle
-          cx="100"
-          cy="100"
+          cx={COUNTDOWN_RING_CENTER}
+          cy={COUNTDOWN_RING_CENTER}
           r={PROGRESS_RADIUS}
           fill="none"
           strokeWidth={PROGRESS_STROKE_WIDTH}
@@ -100,6 +115,15 @@ export function CountdownDisplay({
           strokeDasharray={PROGRESS_CIRCUMFERENCE}
           strokeDashoffset={dashOffset}
         />
+        {showMarker && (
+          <circle
+            data-countdown-ring-marker=""
+            cx={markerTip.x}
+            cy={markerTip.y}
+            r={PROGRESS_MARKER_RADIUS}
+            className={`fill-accent transition-colors duration-150 ${isUrgent ? "animate-pulse" : ""}`}
+          />
+        )}
       </svg>
 
       <p
