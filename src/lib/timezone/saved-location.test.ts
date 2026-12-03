@@ -6,6 +6,7 @@ import {
   createSavedLocation,
   isDuplicateLocation,
   moveLocationDown,
+  moveLocationTo,
   moveLocationUp,
   removeLocation,
   resolveExampleLocations,
@@ -81,6 +82,51 @@ describe("removeLocation", () => {
   it("is a no-op for an id that doesn't exist", () => {
     const a = loc(NEW_YORK);
     expect(removeLocation([a], "nonexistent")).toEqual([a]);
+  });
+});
+
+describe("moveLocationTo", () => {
+  it("drags Tokyo above Dubai: Dubai, New York, Tokyo -> Tokyo, Dubai, New York", () => {
+    const d = loc(DUBAI);
+    const n = loc(NEW_YORK);
+    const t = loc(TOKYO);
+    expect(moveLocationTo([d, n, t], t.id, 0)).toEqual([t, d, n]);
+  });
+
+  it("moves down and up to any position", () => {
+    const a = loc(NEW_YORK);
+    const b = loc(DUBAI);
+    const c = loc(TOKYO);
+    const d = loc(LONDON);
+    expect(moveLocationTo([a, b, c, d], a.id, 2)).toEqual([b, c, a, d]);
+    expect(moveLocationTo([a, b, c, d], a.id, 3)).toEqual([b, c, d, a]);
+    expect(moveLocationTo([a, b, c, d], d.id, 1)).toEqual([a, d, b, c]);
+  });
+
+  it("matches one step of moveLocationUp / moveLocationDown", () => {
+    const a = loc(NEW_YORK);
+    const b = loc(DUBAI);
+    const c = loc(TOKYO);
+    expect(moveLocationTo([a, b, c], b.id, 0)).toEqual(moveLocationUp([a, b, c], b.id));
+    expect(moveLocationTo([a, b, c], b.id, 2)).toEqual(moveLocationDown([a, b, c], b.id));
+  });
+
+  it("clamps out-of-range targets and ignores unknown ids, unchanged positions and non-finite targets", () => {
+    const a = loc(NEW_YORK);
+    const b = loc(DUBAI);
+    expect(moveLocationTo([a, b], a.id, 99)).toEqual([b, a]);
+    expect(moveLocationTo([a, b], b.id, -5)).toEqual([b, a]);
+    expect(moveLocationTo([a, b], "nope", 0)).toEqual([a, b]);
+    expect(moveLocationTo([a, b], a.id, 0)).toEqual([a, b]);
+    expect(moveLocationTo([a, b], a.id, Number.NaN)).toEqual([a, b]);
+  });
+
+  it("never mutates the input", () => {
+    const a = loc(NEW_YORK);
+    const b = loc(DUBAI);
+    const input = [a, b];
+    moveLocationTo(input, a.id, 1);
+    expect(input).toEqual([a, b]);
   });
 });
 

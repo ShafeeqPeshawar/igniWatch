@@ -5,6 +5,7 @@ import { sendAnalyticsEvent } from "@/lib/analytics/send-analytics-event";
 import {
   addLocation,
   moveLocationDown,
+  moveLocationTo,
   moveLocationUp,
   removeLocation,
   resolveExampleLocations,
@@ -196,6 +197,19 @@ export function useWorldClock() {
     [locations],
   );
 
+  // Drag-and-drop: the same commit (state + localStorage) as the arrows.
+  const moveCityTo = useCallback(
+    (id: string, toIndex: number) => {
+      const target = locations.find((location) => location.id === id);
+      const next = moveLocationTo(locations, id, toIndex);
+      if (next.every((location, i) => location === locations[i])) return;
+      commitLocations(next);
+      const position = next.findIndex((location) => location.id === id) + 1;
+      if (target) setAnnouncement(`${target.city} moved to position ${position} of ${next.length}`);
+    },
+    [locations],
+  );
+
   const setHourFormat = useCallback((format: HourFormat) => {
     commitHourFormat(format);
     setAnnouncement(format === "12" ? "12-hour format selected" : "24-hour format selected");
@@ -211,6 +225,7 @@ export function useWorldClock() {
     removeCity,
     moveCityUp,
     moveCityDown,
+    moveCityTo,
     announcement,
   };
 }
