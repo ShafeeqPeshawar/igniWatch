@@ -10,7 +10,7 @@ export function Hero() {
         <div className="grid items-center gap-12 lg:grid-cols-2">
           <div>
             <p className="text-sm font-medium uppercase tracking-wide text-accent">
-              Coming soon
+              Free online time tools
             </p>
             <h1 className="mt-4 text-4xl font-semibold tracking-tight text-balance text-foreground sm:text-5xl">
               {siteConfig.tagline}
@@ -19,8 +19,8 @@ export function Hero() {
               {siteConfig.description}
             </p>
             <div className="mt-8">
-              <Button as="a" href="#preview">
-                See what&apos;s coming
+              <Button as="a" href="#tools">
+                Explore the tools
               </Button>
             </div>
           </div>

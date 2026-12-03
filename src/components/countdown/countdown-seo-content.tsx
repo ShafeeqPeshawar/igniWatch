@@ -14,9 +14,24 @@ export function CountdownSeoContent() {
           </h2>
           <p className="mt-3 text-sm text-foreground-muted">
             igniWatch is a precise online countdown timer with quick presets,
-            a custom duration, and a distraction-free focus view — no
-            download or account required.
+            a custom duration, a distraction-free focus view, and live
+            sharing — no download or account required.
           </p>
+
+          <section aria-labelledby="countdown-example-heading" className="mt-8">
+            <h3 id="countdown-example-heading" className="text-sm font-semibold text-foreground">
+              Example: a 15-minute break your learners can follow
+            </h3>
+            <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-foreground-muted marker:text-foreground-muted">
+              <li>Choose the <strong className="font-medium text-foreground">15 min</strong> preset and press <strong className="font-medium text-foreground">Start</strong>.</li>
+              <li>Select <strong className="font-medium text-foreground">Share live timer</strong> to get a link and a QR code.</li>
+              <li>Show the QR code on the screen, or paste the link into your class chat.</li>
+              <li>
+                Learners scan or tap it and see the same countdown on their phones. If you pause or
+                restart, their screens follow within a few seconds; only you can control the timer.
+              </li>
+            </ol>
+          </section>
 
           <dl className="mt-8 grid gap-6 sm:grid-cols-2">
             <div>
@@ -36,7 +51,7 @@ export function CountdownSeoContent() {
           <div className="mt-8">
             <p className="text-sm font-semibold text-foreground">Useful for</p>
             <p className="mt-1 text-sm text-foreground-muted">
-              Presentations · Cooking · Study sessions · Exercise intervals · Meetings · Exams
+              Presentations · Class and training breaks · Cooking · Study sessions · Exercise intervals · Meetings · Exams
             </p>
           </div>
 

@@ -4,9 +4,12 @@ import { CountdownApp } from "@/components/countdown/countdown-app";
 import { CountdownSeoContent } from "@/components/countdown/countdown-seo-content";
 import { siteConfig } from "@/lib/site-config";
 
-const title = "Countdown Timer";
+// "Online Countdown Timer" in the title, matching /stopwatch's "Online
+// Stopwatch"; the visible h1 stays the plain label "Countdown Timer"
+// (docs/SEO.md, "Visible label vs. SEO phrasing").
+const title = "Online Countdown Timer";
 const description =
-  "A precise online countdown timer with quick presets and a custom duration. Start, pause, resume, and go fullscreen — no sign-up required.";
+  "A free online countdown timer with quick presets or an exact duration. Go fullscreen, and share a live countdown by link or QR code. No sign-up needed.";
 
 export const metadata: Metadata = {
   title,

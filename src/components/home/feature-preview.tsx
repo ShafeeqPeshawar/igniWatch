@@ -12,8 +12,8 @@ const categories = [
   },
   {
     icon: Hourglass,
-    label: "Timers",
-    description: "A countdown timer with quick presets and focus view.",
+    label: "Countdown Timer",
+    description: "Quick presets, fullscreen, and a live link or QR code to share.",
     href: "/countdown-timer",
   },
   {
@@ -24,7 +24,7 @@ const categories = [
   },
   {
     icon: Focus,
-    label: "Pomodoro",
+    label: "Pomodoro Timer",
     description: "Structured focus and break cycles, done right.",
     href: "/pomodoro-timer",
   },
@@ -50,16 +50,14 @@ const categories = [
 
 export function FeaturePreview() {
   return (
-    <section id="preview" className="py-16 sm:py-24">
+    <section id="tools" aria-labelledby="tools-heading" className="scroll-mt-20 py-16 sm:py-24">
       <Container>
-        <h2 className="text-2xl font-semibold tracking-tight text-foreground">
-          What&apos;s coming to igniWatch
+        <h2 id="tools-heading" className="text-2xl font-semibold tracking-tight text-foreground">
+          Seven tools, ready to use
         </h2>
         <p className="mt-2 max-w-2xl text-foreground-muted">
-          The stopwatch, countdown timer, Pomodoro timer, world clock, time
-          zone converter, and alarms are live, with ambient sounds now
-          underway. More tools are in active development, each getting its
-          own focused, fast, fully accessible page.
+          Every igniWatch tool is available now, free in your browser with no
+          sign-up. Each one has its own fast, accessible page.
         </p>
 
         <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
