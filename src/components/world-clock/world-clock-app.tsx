@@ -50,12 +50,14 @@ export function WorldClockApp() {
       <div className="mt-4 flex flex-col items-center gap-2">
         <div className="flex flex-wrap items-center justify-center gap-2">
           <LocalHeroModeToggle mode={displayMode.mode} onChange={displayMode.setMode} />
-          {/* Below sm the face selector takes its own centred line under
-              the other settings (it is too wide to share one), so the row
-              never strands a single control; from sm up it sits beside
-              Digital/Analog, as on the Stopwatch. */}
+          {/* Below sm the face selector takes its own centred line (it is
+              too wide to share one), in its natural DOM position: Digital/
+              Analog, then the face selector, then 12h/24h + Edit. No CSS
+              `order`, so keyboard focus follows the visual order at every
+              width. From sm up it sits beside Digital/Analog in one row,
+              as on the Stopwatch. */}
           {displayMode.mode === "analog" && (
-            <div className="order-last flex basis-full justify-center sm:order-none sm:basis-auto">
+            <div className="flex basis-full justify-center sm:basis-auto">
               <AnalogFaceSelector face={analogFace.face} onChange={analogFace.setFace} ariaLabel="World Clock analog face" />
             </div>
           )}
