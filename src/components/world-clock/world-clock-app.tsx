@@ -14,6 +14,7 @@ import { HourFormatToggle } from "./hour-format-toggle";
 import { AddCitySearch } from "./add-city-search";
 import { AnalogFaceSelector } from "@/components/analog/analog-face-selector";
 import { AnalogAccentSelector } from "@/components/analog/analog-accent-selector";
+import { ToolTitle } from "@/components/ui/tool-title";
 
 const ADD_CITY_TRIGGER_ID = "add-city-trigger";
 
@@ -38,7 +39,7 @@ export function WorldClockApp() {
       aria-label="World clock"
       className="relative mx-auto flex w-full max-w-3xl flex-col items-center px-6 pb-10 pt-12 sm:pb-12 sm:pt-16"
     >
-      <h1 className="text-sm font-medium uppercase tracking-wide text-accent">World Clock</h1>
+      <ToolTitle>World Clock</ToolTitle>
 
       {/* Settings sit above the clock, centred under the heading, the same
           placement and spacing as the Stopwatch's settings (mt-4, rows

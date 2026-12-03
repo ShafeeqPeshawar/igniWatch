@@ -29,6 +29,7 @@ import { DisplayModeToggle } from "./display-mode-toggle";
 import { AnalogFaceSelector } from "@/components/analog/analog-face-selector";
 import { TimerColourSelector } from "@/components/theme/timer-colour-selector";
 import { WorkspaceWidget } from "@/components/workspace/workspace-widget";
+import { ToolTitle } from "@/components/ui/tool-title";
 import { LiveSharePanel } from "@/components/countdown/live-share-panel";
 import { useLiveStopwatchShare } from "@/hooks/use-live-stopwatch-share";
 
@@ -101,11 +102,7 @@ export function StopwatchApp() {
         <FocusToggleButton isFocusView={focusView.isFocusView} onToggle={focusView.toggle} />
       </div>
 
-      {!isDigitalWorkspaceActive && !isAnalogWorkspaceActive && (
-        <h1 className="text-sm font-medium uppercase tracking-wide text-accent">
-          Stopwatch
-        </h1>
-      )}
+      {!isDigitalWorkspaceActive && !isAnalogWorkspaceActive && <ToolTitle>Stopwatch</ToolTitle>}
 
       {!focusView.isFocusView && (
         <div className="mt-4 flex flex-col items-center gap-2">

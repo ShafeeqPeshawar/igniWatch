@@ -19,6 +19,7 @@ import { useTimerAccent } from "@/hooks/use-timer-accent";
 import { useTimerControlLock } from "@/hooks/use-timer-control-lock";
 import { ControlLockButton, LockableControls } from "@/components/timer-controls/control-lock";
 import { FocusToggleButton } from "@/components/timer-controls/focus-toggle-button";
+import { ToolTitle } from "@/components/ui/tool-title";
 
 const DEFAULT_DURATION_MS = 5 * 60_000;
 
@@ -161,7 +162,7 @@ export function CountdownApp() {
         <FocusToggleButton isFocusView={focusView.isFocusView} onToggle={focusView.toggle} />
       </div>
 
-      <h1 className="text-sm font-medium uppercase tracking-wide text-accent">Countdown Timer</h1>
+      <ToolTitle>Countdown Timer</ToolTitle>
 
       {!focusView.isFocusView && (
         <div className="mt-3">
