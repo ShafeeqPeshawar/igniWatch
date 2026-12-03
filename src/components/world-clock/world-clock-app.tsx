@@ -41,13 +41,12 @@ export function WorldClockApp() {
     >
       <ToolTitle>World Clock</ToolTitle>
 
-      {/* Settings sit above the clock, centred under the heading, the same
-          placement and spacing as the Stopwatch's settings (mt-4, rows
-          gap-2): display settings (Digital/Analog, analog face, 12h/24h,
-          Edit/Done) first, then the quieter analog Accent row. Every
-          control keeps its own visibility rule: Face and Accent only in
-          analog mode, Edit/Done only when there are saved cities. Add City
-          is not part of this group; it has its own row below the clock. */}
+      {/* Display settings sit above the clock, centred under the heading,
+          the same placement and spacing as the Stopwatch's settings (mt-4,
+          rows gap-2): Digital/Analog, analog face and 12h/24h first, then
+          the quieter analog Accent row. Face and Accent show only in
+          analog mode. The city-list controls (Add City, Edit/Done) are not
+          part of this group; they share the row directly above the list. */}
       <div className="mt-4 flex flex-col items-center gap-2">
         <div className="flex flex-wrap items-center justify-center gap-2">
           <LocalHeroModeToggle mode={displayMode.mode} onChange={displayMode.setMode} />
@@ -63,20 +62,6 @@ export function WorldClockApp() {
             </div>
           )}
           <HourFormatToggle value={worldClock.hourFormat} onChange={worldClock.setHourFormat} />
-          {worldClock.locations.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setEditMode((value) => !value)}
-              aria-pressed={editMode}
-              className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors duration-150 ${
-                editMode
-                  ? "border-accent-solid bg-accent-solid text-white"
-                  : "border-border text-foreground-muted hover:border-accent/40 hover:text-foreground"
-              }`}
-            >
-              {editMode ? "Done" : "Edit"}
-            </button>
-          )}
         </div>
         {displayMode.mode === "analog" && (
           <div className="flex items-center justify-center gap-2">
@@ -105,14 +90,16 @@ export function WorldClockApp() {
         )}
       </div>
 
-      {/* Add City keeps its own row below the clock, on the left, above
-          the city list; the display settings live above the clock. A
-          self-contained native button, not the shared Button primitive:
-          Button's base classes (h-11/px-5/rounded-md) and a smaller
-          override both target the same CSS properties, and Tailwind orders
-          utilities by scale value, so a smaller override would lose the
-          cascade (verified against the compiled CSS). */}
-      <div className="mt-8 flex w-full">
+      {/* The city-list row, directly above the list: Add City on the left,
+          Edit/Done at the far right, aligned with the list's right edge
+          (justify-between on a full-width row that matches the list's
+          width). Edit/Done shows only when there are saved cities. Add City
+          is a self-contained native button, not the shared Button
+          primitive: Button's base classes (h-11/px-5/rounded-md) and a
+          smaller override both target the same CSS properties, and
+          Tailwind orders utilities by scale value, so a smaller override
+          would lose the cascade (verified against the compiled CSS). */}
+      <div className="mt-8 flex w-full items-center justify-between gap-3">
         <button
           type="button"
           id={ADD_CITY_TRIGGER_ID}
@@ -122,6 +109,19 @@ export function WorldClockApp() {
           <Plus className="h-4 w-4" aria-hidden="true" />
           Add City
         </button>
+        {worldClock.locations.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setEditMode((value) => !value)}
+            aria-pressed={editMode}
+            // Same background and text colours as Add City in both states
+            // (the label and aria-pressed carry the Edit/Done state); the
+            // border matches the fill so the button keeps its size.
+            className="rounded-full border border-accent-solid bg-accent-solid px-3.5 py-1.5 text-xs font-medium text-white transition-colors duration-150 hover:border-accent-solid-hover hover:bg-accent-solid-hover"
+          >
+            {editMode ? "Done" : "Edit"}
+          </button>
+        )}
       </div>
 
       <div className="mt-6 w-full">
