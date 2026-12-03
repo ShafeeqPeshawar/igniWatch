@@ -6,9 +6,8 @@ import type { StopwatchDisplayMode } from "@/hooks/use-stopwatch-display-mode";
 import { DEFAULT_ANALOG_ACCENT, DEFAULT_ANALOG_FACE, type AnalogAccent, type AnalogFace } from "@/lib/analog/analog-preferences";
 import { DIGITAL_WORKSPACE_CSS_VARIABLES } from "@/lib/workspace/digital-workspace-presentation";
 import { ANALOG_WORKSPACE_CSS_VARIABLES } from "@/lib/workspace/analog-workspace-presentation";
-
-const SWEEP_RADIUS = 92;
-const SWEEP_CIRCUMFERENCE = 2 * Math.PI * SWEEP_RADIUS;
+import { STOPWATCH_RING_LINE_SCALE, stopwatchSweepFraction } from "@/lib/timing/progress-ring";
+import { ProgressRing } from "@/components/timer-ring/progress-ring";
 
 type StopwatchDisplayProps = {
   elapsedMs: number;
@@ -20,8 +19,9 @@ type StopwatchDisplayProps = {
   workspaceDialSize?: boolean;
 };
 
-// The hero element: large tabular-numeral digits, with a thin chronograph-
-// style sweep ring behind them tracing the current position within the
+// The hero element: large tabular-numeral digits, with a chronograph-
+// style sweep ring behind them (the shared ProgressRing, same line and
+// marker as Countdown and Pomodoro) tracing the current position within the
 // minute (0-60s) — a nod to a mechanical stopwatch's sub-dial, driven by
 // the same real elapsed-time data as the digits rather than a decorative
 // loop, so it stays meaningful under prefers-reduced-motion too.
@@ -66,8 +66,10 @@ export function StopwatchDisplay({
     return <DigitalFocusWorkspaceDisplay elapsedMs={elapsedMs} />;
   }
 
-  const sweepFraction = (elapsedMs % 60_000) / 60_000;
-  const dashOffset = SWEEP_CIRCUMFERENCE * (1 - sweepFraction);
+  // The shared ProgressRing, filling over each minute and wrapping at 60 s.
+  // Its marker shows once any time has elapsed (hidden at 0:00, where the
+  // ring is empty) and sits at 12 o'clock at each wrap.
+  const sweepFraction = stopwatchSweepFraction(elapsedMs);
 
   // Padding is what tunes ring-to-digit spacing — keep it comfortable but
   // not excessive. These values were re-verified by hand against the
@@ -77,20 +79,7 @@ export function StopwatchDisplay({
   // without re-checking that math.
   return (
     <div className="relative mx-auto flex aspect-square w-fit max-w-full items-center justify-center rounded-full p-6 sm:p-8">
-      <svg viewBox="0 0 200 200" aria-hidden="true" className="absolute inset-0 h-full w-full -rotate-90">
-        <circle cx="100" cy="100" r={SWEEP_RADIUS} fill="none" strokeWidth="1.25" className="stroke-border" />
-        <circle
-          cx="100"
-          cy="100"
-          r={SWEEP_RADIUS}
-          fill="none"
-          strokeWidth="1.25"
-          strokeLinecap="round"
-          className="stroke-accent"
-          strokeDasharray={SWEEP_CIRCUMFERENCE}
-          strokeDashoffset={dashOffset}
-        />
-      </svg>
+      <ProgressRing fraction={sweepFraction} showMarker={elapsedMs > 0} lineScale={STOPWATCH_RING_LINE_SCALE} />
 
       <p
         className="relative whitespace-nowrap font-display tabular-nums text-foreground text-display-sm sm:text-display-md"

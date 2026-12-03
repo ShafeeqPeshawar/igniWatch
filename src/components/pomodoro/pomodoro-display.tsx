@@ -1,8 +1,8 @@
+import { ProgressRing } from "@/components/timer-ring/progress-ring";
 import { formatCountdownTime, formatDurationForAnnouncement } from "@/lib/timing/format";
 import type { PomodoroPhase, PomodoroPlan } from "@/lib/timing/pomodoro";
+import { remainingProgressFraction, shouldShowRemainingMarker } from "@/lib/timing/progress-ring";
 
-const PROGRESS_RADIUS = 92;
-const PROGRESS_CIRCUMFERENCE = 2 * Math.PI * PROGRESS_RADIUS;
 const URGENT_THRESHOLD_MS = 10_000;
 
 type PomodoroDisplayProps = {
@@ -42,14 +42,18 @@ export function PomodoroDisplay({
   const showHours = phaseDurationMs(phase, plan) >= 3_600_000;
 
   const durationMs = phaseDurationMs(phase, plan);
-  const remainingFraction = durationMs > 0 ? remainingMs / durationMs : 0;
   // At completion `phase` still holds whatever the final long-break was —
   // its natural remaining-fraction math would compute 0/duration and drain
   // the ring to nothing, the exact bug already fixed once for Countdown's
   // completed state (see docs/UI-UX.md). Same fix, reused: show a
   // deliberate full ring instead.
-  const dashOffset = isCompleted ? 0 : PROGRESS_CIRCUMFERENCE * (1 - remainingFraction);
+  const fraction = isCompleted ? 1 : remainingProgressFraction(remainingMs, durationMs);
   const isUrgent = !isAwaitingStart && !isCompleted && remainingMs > 0 && remainingMs <= URGENT_THRESHOLD_MS;
+  // Same rules as Countdown (still while paused, hidden at zero), plus:
+  // no marker while a phase is awaiting its start, so a loaded-but-not-
+  // running period keeps its neutral, static ring. A new phase brings the
+  // marker back at 12 o'clock as soon as it runs.
+  const showMarker = !isAwaitingStart && shouldShowRemainingMarker(remainingMs, durationMs, isCompleted);
 
   const textSizeClasses =
     size === "focus"
@@ -62,20 +66,12 @@ export function PomodoroDisplay({
     <div
       className={`relative mx-auto flex aspect-square w-fit max-w-full items-center justify-center rounded-full ${paddingClasses}`}
     >
-      <svg viewBox="0 0 200 200" aria-hidden="true" className="absolute inset-0 h-full w-full -rotate-90">
-        <circle cx="100" cy="100" r={PROGRESS_RADIUS} fill="none" strokeWidth="1.25" className="stroke-border" />
-        <circle
-          cx="100"
-          cy="100"
-          r={PROGRESS_RADIUS}
-          fill="none"
-          strokeWidth="1.25"
-          strokeLinecap="round"
-          className={`${isAwaitingStart ? "stroke-border" : "stroke-accent"} ${isUrgent ? "animate-pulse" : ""}`}
-          strokeDasharray={PROGRESS_CIRCUMFERENCE}
-          strokeDashoffset={dashOffset}
-        />
-      </svg>
+      <ProgressRing
+        fraction={fraction}
+        showMarker={showMarker}
+        tone={isAwaitingStart ? "muted" : "accent"}
+        pulse={isUrgent}
+      />
 
       <p
         className={`relative whitespace-nowrap font-display tabular-nums text-foreground ${textSizeClasses}`}

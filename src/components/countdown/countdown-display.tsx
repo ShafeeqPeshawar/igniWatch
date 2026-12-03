@@ -1,24 +1,7 @@
-import {
-  COUNTDOWN_RING_CENTER,
-  countdownRemainingFraction,
-  countdownRingTip,
-  shouldShowCountdownRingMarker,
-} from "@/lib/timing/countdown-ring";
+import { ProgressRing } from "@/components/timer-ring/progress-ring";
 import { formatCountdownTime, formatDurationForAnnouncement } from "@/lib/timing/format";
+import { remainingProgressFraction, shouldShowRemainingMarker } from "@/lib/timing/progress-ring";
 
-const PROGRESS_RADIUS = 92;
-const PROGRESS_CIRCUMFERENCE = 2 * Math.PI * PROGRESS_RADIUS;
-// Widened from the original 1.25 (too thin to read clearly) to ~5 — still
-// comfortably inside the circle's own radius (92 + half of 5 = 94.5, well
-// under the 100-unit viewBox edge), so neither stroke clips. The existing
-// background-track circle below already provided the "two concentric
-// strokes" structure; at 1.25 units it simply wasn't thick enough for
-// either ring to read clearly against the other.
-const PROGRESS_STROKE_WIDTH = 5;
-// The filled dot on the arc's moving end: a little wider than the stroke so
-// it reads as a marker, small enough that the digits stay the focus.
-// 92 + 6.5 = 98.5, still inside the 100-unit viewBox edge.
-const PROGRESS_MARKER_RADIUS = 6.5;
 const URGENT_THRESHOLD_MS = 10_000;
 
 type CountdownDisplayProps = {
@@ -36,6 +19,7 @@ type CountdownDisplayProps = {
 // the ring here drains linearly from full to empty across the *whole*
 // configured duration (a countdown has a real finish line), rather than
 // repeating every 60 seconds like the stopwatch's chronograph sweep.
+// The ring itself (track, arc, marker, sizes) is the shared ProgressRing.
 //
 // Padding is intentionally *smaller* than the stopwatch's, not copied —
 // "MM:SS" (5 chars) is meaningfully narrower than the stopwatch's
@@ -55,20 +39,17 @@ export function CountdownDisplay({
   // digit count, and so the rendered width, constant for the whole run.
   const showHours = durationMs >= 3_600_000;
 
-  const remainingFraction = countdownRemainingFraction(remainingMs, durationMs);
   // At completion the ring shows as a deliberate full circle (a "done"
   // badge) rather than the fully-drained, nearly-invisible arc the plain
   // remaining-fraction math would otherwise produce — see
   // docs/UI-UX.md, "Completed state" for why this isn't the sole signal
   // of completion (the visible "Time's up" text and status announcement
   // both carry that independently).
-  const dashOffset = isCompleted ? 0 : PROGRESS_CIRCUMFERENCE * (1 - remainingFraction);
+  const fraction = isCompleted ? 1 : remainingProgressFraction(remainingMs, durationMs);
   const isUrgent = !isCompleted && remainingMs > 0 && remainingMs <= URGENT_THRESHOLD_MS;
-  // Same fraction as the arc, so the marker is always on its tip: it moves
-  // only when the remaining time does (still while paused, back at 12
-  // o'clock after a reset) and is hidden at zero so the ring reads as empty.
-  const showMarker = shouldShowCountdownRingMarker(remainingMs, durationMs, isCompleted);
-  const markerTip = countdownRingTip(remainingFraction, PROGRESS_RADIUS);
+  // The marker moves only when the remaining time does (still while
+  // paused, back at 12 o'clock after a restart) and is hidden at zero.
+  const showMarker = shouldShowRemainingMarker(remainingMs, durationMs, isCompleted);
 
   const textSizeClasses =
     size === "focus"
@@ -81,50 +62,7 @@ export function CountdownDisplay({
     <div
       className={`relative mx-auto flex aspect-square w-fit max-w-full items-center justify-center rounded-full ${paddingClasses}`}
     >
-      {/* Progress direction/behaviour is unchanged — this was already
-          correct and is preserved exactly: `dashOffset` alone (computed
-          above from the untouched `remainingFraction`) determines how
-          much of the circle is visible, and the `-rotate-90` on the
-          whole `<svg>` is what makes that visible arc start at 12
-          o'clock and drain clockwise as time elapses. Only the stroke
-          width and the two circles' colour-transition classes changed
-          below — no animation was added to `strokeDashoffset` itself,
-          deliberately: the value already updates smoothly at the shared
-          clock store's real tick rate (see docs/PERFORMANCE.md, "Timer
-          accuracy"), and a CSS/JS transition layered on top could lag or
-          overshoot the true remaining time across a pause/resume/reset,
-          which is exactly the "animation that creates inaccurate
-          progress" this component must avoid. */}
-      <svg viewBox="0 0 200 200" aria-hidden="true" className="absolute inset-0 h-full w-full -rotate-90">
-        <circle
-          cx={COUNTDOWN_RING_CENTER}
-          cy={COUNTDOWN_RING_CENTER}
-          r={PROGRESS_RADIUS}
-          fill="none"
-          strokeWidth={PROGRESS_STROKE_WIDTH}
-          className="stroke-border transition-colors duration-150"
-        />
-        <circle
-          cx={COUNTDOWN_RING_CENTER}
-          cy={COUNTDOWN_RING_CENTER}
-          r={PROGRESS_RADIUS}
-          fill="none"
-          strokeWidth={PROGRESS_STROKE_WIDTH}
-          strokeLinecap="round"
-          className={`stroke-accent transition-colors duration-150 ${isUrgent ? "animate-pulse" : ""}`}
-          strokeDasharray={PROGRESS_CIRCUMFERENCE}
-          strokeDashoffset={dashOffset}
-        />
-        {showMarker && (
-          <circle
-            data-countdown-ring-marker=""
-            cx={markerTip.x}
-            cy={markerTip.y}
-            r={PROGRESS_MARKER_RADIUS}
-            className={`fill-accent transition-colors duration-150 ${isUrgent ? "animate-pulse" : ""}`}
-          />
-        )}
-      </svg>
+      <ProgressRing fraction={fraction} showMarker={showMarker} pulse={isUrgent} />
 
       <p
         className={`relative whitespace-nowrap font-display tabular-nums text-foreground ${textSizeClasses}`}
