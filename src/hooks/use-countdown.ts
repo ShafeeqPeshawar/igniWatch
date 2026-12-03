@@ -54,7 +54,7 @@ export function useCountdown(initialDurationMs: number) {
   // Resume never does. Decided from the status the user acted on.
   const start = useCallback(() => {
     const timestamp = Date.now();
-    if (isCountdownRunStart("start", state.status)) sendAnalyticsEvent({ tool: "countdown", kind: "start" });
+    if (isCountdownRunStart("start", state.status)) sendAnalyticsEvent({ tool: "countdown", kind: "action" });
     setState((s) => startCountdown(s, timestamp));
   }, [state.status]);
 
@@ -72,7 +72,7 @@ export function useCountdown(initialDurationMs: number) {
 
   const restart = useCallback(() => {
     const timestamp = Date.now();
-    if (isCountdownRunStart("restart", tickedState.status)) sendAnalyticsEvent({ tool: "countdown", kind: "start" });
+    if (isCountdownRunStart("restart", tickedState.status)) sendAnalyticsEvent({ tool: "countdown", kind: "action" });
     setState((s) => restartCountdown(s, timestamp));
   }, [tickedState.status]);
 

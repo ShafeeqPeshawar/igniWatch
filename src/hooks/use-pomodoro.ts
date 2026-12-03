@@ -112,7 +112,7 @@ export function usePomodoro() {
   // and End never count. Decided from the status the user acted on.
   const start = useCallback(() => {
     const timestamp = Date.now();
-    if (isPomodoroSessionStart("start", state.status)) sendAnalyticsEvent({ tool: "pomodoro", kind: "start" });
+    if (isPomodoroSessionStart("start", state.status)) sendAnalyticsEvent({ tool: "pomodoro", kind: "action" });
     setState((s) => startSession(s, timestamp));
   }, [state.status]);
 
@@ -140,7 +140,7 @@ export function usePomodoro() {
 
   const restart = useCallback(() => {
     const timestamp = Date.now();
-    if (isPomodoroSessionStart("restart", tickedState.status)) sendAnalyticsEvent({ tool: "pomodoro", kind: "start" });
+    if (isPomodoroSessionStart("restart", tickedState.status)) sendAnalyticsEvent({ tool: "pomodoro", kind: "action" });
     setState((s) => restartSession(s, timestamp));
   }, [tickedState.status]);
 

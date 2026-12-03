@@ -1,5 +1,30 @@
 import { describe, expect, it } from "vitest";
-import { isCountdownRunStart, isPomodoroSessionStart, isStopwatchRunStart } from "./timer-start";
+import { isAmbientPlaybackStart, isCountdownRunStart, isPomodoroSessionStart, isStopwatchRunStart } from "./timer-start";
+import { pauseAmbientSound, playAmbientSound, type AmbientPlaybackState } from "@/lib/audio/ambient-playback";
+
+describe("Ambient Sounds playback starts", () => {
+  const idle: AmbientPlaybackState = { selectedSoundId: "rain", volume: 0.6, muted: false, status: "idle" };
+
+  it("counts Play from stopped (idle → playing) only", () => {
+    const playing = playAmbientSound(idle);
+    expect(playing.status).toBe("playing");
+    expect(isAmbientPlaybackStart(idle.status, playing.status)).toBe(true);
+  });
+
+  it("does not count resuming after a pause, or Play while already playing", () => {
+    const playing = playAmbientSound(idle);
+    const paused = pauseAmbientSound(playing);
+    const resumed = playAmbientSound(paused);
+    expect(resumed.status).toBe("playing");
+    expect(isAmbientPlaybackStart(paused.status, resumed.status)).toBe(false);
+    expect(isAmbientPlaybackStart(playing.status, playAmbientSound(playing).status)).toBe(false);
+  });
+
+  it("does not count Play with no sound selected (nothing starts)", () => {
+    const noSound: AmbientPlaybackState = { ...idle, selectedSoundId: null };
+    expect(isAmbientPlaybackStart(noSound.status, playAmbientSound(noSound).status)).toBe(false);
+  });
+});
 import { createStopwatchState, pauseStopwatch, recordLap, resumeStopwatch, startStopwatch } from "@/lib/timing/stopwatch";
 import { createCountdownState, pauseCountdown, restartCountdown, startCountdown, tickCountdown } from "@/lib/timing/countdown";
 import {

@@ -36,7 +36,7 @@ export function useStopwatch() {
   // resume or a lap. Decided from the status the user acted on.
   const start = useCallback(() => {
     const timestamp = Date.now();
-    if (isStopwatchRunStart("start", state.status)) sendAnalyticsEvent({ tool: "stopwatch", kind: "start" });
+    if (isStopwatchRunStart("start", state.status)) sendAnalyticsEvent({ tool: "stopwatch", kind: "action" });
     setState((s) => startStopwatch(s, timestamp));
   }, [state.status]);
 

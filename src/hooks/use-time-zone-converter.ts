@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { conversionSignature, createConversionTracker, type ConversionTracker } from "@/lib/analytics/conversion-tracker";
+import { sendAnalyticsEvent } from "@/lib/analytics/send-analytics-event";
 import { addTarget, moveTargetDown, moveTargetUp, removeTarget, type AddTargetResult } from "@/lib/timezone/converter-target";
 import { createCitySource, LOCAL_SOURCE } from "@/lib/timezone/converter-source";
 import { resolveWallTime, type WallTimeResolution } from "@/lib/timezone/wall-time";
@@ -108,80 +110,97 @@ export function useTimeZoneConverter() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- deliberately once-only: a later resolvedSourceZone change (the user picking a different source) must not silently reset a date/time they're actively editing; setNow already exists for an explicit "reset to now" action.
   }, []);
 
+  // Owner analytics: "conversion completed" (see lib/analytics/conversion-
+  // tracker.ts). Every user-initiated input change calls markEdit; the
+  // effect below feeds the settled result signature. The tracker lives in a
+  // ref, so re-renders never count anything.
+  const conversionTrackerRef = useRef<ConversionTracker | null>(null);
+  const markEdit = useCallback(() => conversionTrackerRef.current?.markUserEdit(), []);
+
   const selectLocalSource = useCallback(() => {
+    markEdit();
     converterSourceStore.commit(LOCAL_SOURCE);
     setAmbiguityChoiceIndex(null);
     setAnnouncement("Source set to Local");
-  }, [setAmbiguityChoiceIndex, setAnnouncement]);
+  }, [markEdit, setAmbiguityChoiceIndex, setAnnouncement]);
 
   const selectCitySource = useCallback(
     (entry: CityEntry) => {
+      markEdit();
       converterSourceStore.commit(createCitySource(entry));
       setAmbiguityChoiceIndex(null);
       setAnnouncement(`Source set to ${entry.city}`);
     },
-    [setAmbiguityChoiceIndex, setAnnouncement],
+    [markEdit, setAmbiguityChoiceIndex, setAnnouncement],
   );
 
   const setDateIso = useCallback(
     (dateIso: string) => {
+      markEdit();
       setDateTimeInput((current) => ({ ...current, dateIso }));
       setAmbiguityChoiceIndex(null);
     },
-    [setDateTimeInput, setAmbiguityChoiceIndex],
+    [markEdit, setDateTimeInput, setAmbiguityChoiceIndex],
   );
 
   const setHour = useCallback(
     (hour: number | null) => {
+      markEdit();
       setDateTimeInput((current) => ({ ...current, hour }));
       setAmbiguityChoiceIndex(null);
     },
-    [setDateTimeInput, setAmbiguityChoiceIndex],
+    [markEdit, setDateTimeInput, setAmbiguityChoiceIndex],
   );
 
   const setMinute = useCallback(
     (minute: number | null) => {
+      markEdit();
       setDateTimeInput((current) => ({ ...current, minute }));
       setAmbiguityChoiceIndex(null);
     },
-    [setDateTimeInput, setAmbiguityChoiceIndex],
+    [markEdit, setDateTimeInput, setAmbiguityChoiceIndex],
   );
 
   const setToday = useCallback(() => {
+    markEdit();
     const today = calendarDateInZone(resolvedSourceZone, Date.now());
     setDateTimeInput((current) => ({ ...current, dateIso: formatIsoDate(today) }));
     setAmbiguityChoiceIndex(null);
-  }, [resolvedSourceZone, setDateTimeInput, setAmbiguityChoiceIndex]);
+  }, [markEdit, resolvedSourceZone, setDateTimeInput, setAmbiguityChoiceIndex]);
 
   const setTomorrow = useCallback(() => {
+    markEdit();
     const tomorrow = addCalendarDays(calendarDateInZone(resolvedSourceZone, Date.now()), 1);
     setDateTimeInput((current) => ({ ...current, dateIso: formatIsoDate(tomorrow) }));
     setAmbiguityChoiceIndex(null);
-  }, [resolvedSourceZone, setDateTimeInput, setAmbiguityChoiceIndex]);
+  }, [markEdit, resolvedSourceZone, setDateTimeInput, setAmbiguityChoiceIndex]);
 
   const setNow = useCallback(() => {
+    markEdit();
     setDateTimeInput(computeDefaultDateTimeInput(resolvedSourceZone));
     setAmbiguityChoiceIndex(null);
-  }, [resolvedSourceZone, setDateTimeInput, setAmbiguityChoiceIndex]);
+  }, [markEdit, resolvedSourceZone, setDateTimeInput, setAmbiguityChoiceIndex]);
 
   const chooseAmbiguousCandidate = useCallback(
     (index: number) => {
+      markEdit();
       setAmbiguityChoiceIndex(index);
       setAnnouncement("Occurrence selected");
     },
-    [setAmbiguityChoiceIndex, setAnnouncement],
+    [markEdit, setAmbiguityChoiceIndex, setAnnouncement],
   );
 
   const addTargetCity = useCallback(
     (entry: CityEntry): AddTargetResult => {
       const result = addTarget(targets, entry, generateConverterTargetId());
       if (result.ok) {
+        markEdit();
         converterTargetsStore.commit(result.targets);
         setAnnouncement(`${entry.city} added`);
       }
       return result;
     },
-    [targets, setAnnouncement],
+    [markEdit, targets, setAnnouncement],
   );
 
   const removeTargetCity = useCallback(
@@ -237,6 +256,19 @@ export function useTimeZoneConverter() {
         ? (resolution.candidates[ambiguityChoiceIndex] ?? null)
         : null;
 
+  // Feed the settled result to the conversion tracker. Depends only on the
+  // signature string, so ordinary re-renders don't run it.
+  const conversionKey = conversionSignature(resolvedSourceZone, resolvedInstant?.instant ?? null, targets.length);
+  useEffect(() => {
+    conversionTrackerRef.current ??= createConversionTracker({
+      onComplete: () => sendAnalyticsEvent({ tool: "time-zone-converter", kind: "action" }),
+    });
+    return () => conversionTrackerRef.current?.dispose();
+  }, []);
+  useEffect(() => {
+    conversionTrackerRef.current?.update(conversionKey);
+  }, [conversionKey]);
+
   const applyNonexistentCorrection = useCallback(() => {
     if (resolution?.status !== "nonexistent") return;
     const { skippedTo } = resolution;
@@ -247,6 +279,7 @@ export function useTimeZoneConverter() {
     });
     setAmbiguityChoiceIndex(null);
     setAnnouncement("Adjusted to the next valid time");
+    conversionTrackerRef.current?.markUserEdit();
   }, [resolution, setDateTimeInput, setAmbiguityChoiceIndex, setAnnouncement]);
 
   return {

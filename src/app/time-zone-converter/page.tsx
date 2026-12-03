@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PageVisitBeacon } from "@/components/analytics/page-visit-beacon";
 import { ConverterApp } from "@/components/converter/converter-app";
 import { ConverterSeoContent } from "@/components/converter/converter-seo-content";
 import { siteConfig } from "@/lib/site-config";
@@ -24,6 +25,7 @@ export const metadata: Metadata = {
 export default function TimeZoneConverterPage() {
   return (
     <>
+      <PageVisitBeacon tool="time-zone-converter" />
       <ConverterApp />
       <ConverterSeoContent />
     </>

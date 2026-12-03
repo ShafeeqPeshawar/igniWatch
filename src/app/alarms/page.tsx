@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PageVisitBeacon } from "@/components/analytics/page-visit-beacon";
 import { AlarmsApp } from "@/components/alarms/alarms-app";
 import { AlarmsSeoContent } from "@/components/alarms/alarms-seo-content";
 import { siteConfig } from "@/lib/site-config";
@@ -25,6 +26,7 @@ export const metadata: Metadata = {
 export default function AlarmsPage() {
   return (
     <>
+      <PageVisitBeacon tool="alarms" />
       <AlarmsApp />
       <AlarmsSeoContent />
     </>

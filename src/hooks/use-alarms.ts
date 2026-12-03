@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState, useSyncExternalStore } from "react";
+import { sendAnalyticsEvent } from "@/lib/analytics/send-analytics-event";
 import {
   acknowledgeOccurrenceInList,
   acknowledgeOccurrencesInList,
@@ -165,6 +166,8 @@ export function useAlarms() {
       if (result.ok) {
         commitAlarms(result.list);
         setAnnouncement(`${announcementKindLabel(input.kind)} added`);
+        // Owner analytics: a newly saved alarm only. Edits (updateAlarm) and reminders don't count.
+        if (input.kind === "alarm") sendAnalyticsEvent({ tool: "alarms", kind: "action" });
       }
       return result;
     },

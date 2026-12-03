@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PageVisitBeacon } from "@/components/analytics/page-visit-beacon";
 import { AmbientSoundsApp } from "@/components/ambient/ambient-sounds-app";
 import { AmbientSoundsSeoContent } from "@/components/ambient/ambient-sounds-seo-content";
 import { siteConfig } from "@/lib/site-config";
@@ -24,6 +25,7 @@ export const metadata: Metadata = {
 export default function AmbientSoundsPage() {
   return (
     <>
+      <PageVisitBeacon tool="ambient-sounds" />
       <AmbientSoundsApp />
       <AmbientSoundsSeoContent />
     </>

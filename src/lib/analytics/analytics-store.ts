@@ -15,6 +15,8 @@
  *   cross-process locking). Callers depend only on `AnalyticsStore`.
  * - A corrupt file is moved aside (`counts.corrupt-<time>.json`), never
  *   silently overwritten, and counting starts again from zero.
+ * - A version 1 file (first release) is read with its totals unchanged and
+ *   rewritten as version 2 on the next event.
  */
 import { promises as fs } from "node:fs";
 import path from "node:path";
@@ -27,11 +29,12 @@ import {
   resolveAnalyticsTimeZone,
   type AnalyticsCounts,
   type AnalyticsEvent,
+  type EventCountry,
 } from "./analytics-model";
 
 export type AnalyticsStore = {
-  /** Adds one event on `now`'s day; resolves once it is on disk. */
-  record(event: AnalyticsEvent, now: number): Promise<void>;
+  /** Adds one event on `now`'s day (with its country, or null when lookup is off); resolves once it is on disk. */
+  record(event: AnalyticsEvent, now: number, country?: EventCountry): Promise<void>;
   /** The current counters (a snapshot; callers must not mutate it). */
   read(): Promise<AnalyticsCounts>;
   readonly timeZone: string;
@@ -125,9 +128,9 @@ export function createFileAnalyticsStore(directory: string, timeZone: string): A
 
   return {
     timeZone,
-    async record(event, now) {
+    async record(event, now, country = null) {
       await ensureLoaded();
-      counts = addAnalyticsEvent(counts, dayKeyFor(now, timeZone), event);
+      counts = addAnalyticsEvent(counts, dayKeyFor(now, timeZone), event, country);
       await flush();
     },
     async read() {

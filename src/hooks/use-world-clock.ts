@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState, useSyncExternalStore } from "react";
+import { sendAnalyticsEvent } from "@/lib/analytics/send-analytics-event";
 import {
   addLocation,
   moveLocationDown,
@@ -160,6 +161,8 @@ export function useWorldClock() {
       if (result.ok) {
         commitLocations(result.locations);
         setAnnouncement(`${entry.city} added`);
+        // Owner analytics: one action per city actually added (duplicates and a full list are refused above).
+        sendAnalyticsEvent({ tool: "world-clock", kind: "action" });
       }
       return result;
     },

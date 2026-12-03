@@ -29,3 +29,13 @@ export function isPomodoroSessionStart(action: TimerStartAction, status: string)
   if (action === "start") return status === "configuring";
   return status !== "running";
 }
+
+/**
+ * Ambient Sounds: "started playing a sound" is idle → playing through Play.
+ * Resuming after a pause (paused → playing) is the timers' "resume" and
+ * doesn't count. Neither does an alarm interruption ending, which goes
+ * through a different path.
+ */
+export function isAmbientPlaybackStart(previousStatus: string, nextStatus: string): boolean {
+  return previousStatus === "idle" && nextStatus === "playing";
+}

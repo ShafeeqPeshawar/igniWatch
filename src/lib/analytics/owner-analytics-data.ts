@@ -7,12 +7,17 @@
 import { isOwnerSignedIn } from "@/lib/owner-auth/owner-access";
 import { summarizeAnalytics, type AnalyticsSummary } from "./analytics-model";
 import { getAnalyticsStore } from "./analytics-store";
+import { getCountryLookupStatus, type CountryLookupStatus } from "./country-resolver";
 
-export type OwnerAnalyticsResult = { summary: AnalyticsSummary; generatedAt: number } | null;
+export type OwnerAnalyticsResult = { summary: AnalyticsSummary; countryLookup: CountryLookupStatus; generatedAt: number } | null;
 
 export async function loadOwnerAnalytics(): Promise<OwnerAnalyticsResult> {
   const now = Date.now();
   if (!(await isOwnerSignedIn(now))) return null;
   const store = getAnalyticsStore();
-  return { summary: summarizeAnalytics(await store.read(), now, store.timeZone), generatedAt: now };
+  return {
+    summary: summarizeAnalytics(await store.read(), now, store.timeZone),
+    countryLookup: await getCountryLookupStatus(),
+    generatedAt: now,
+  };
 }

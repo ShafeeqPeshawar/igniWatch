@@ -1,0 +1,11 @@
+# Test fixture in DB-IP "IP to Country Lite" format: start,end,country.
+# Only documentation/test address ranges (RFC 5737 / RFC 3849), with
+# made-up country assignments. Not real geolocation data.
+192.0.2.0,192.0.2.255,AU
+198.51.100.0,198.51.100.127,PK
+198.51.100.128,198.51.100.255,GB
+203.0.113.0,203.0.113.255,US
+10.0.0.0,10.255.255.255,ZZ
+2001:db8::,2001:db8:0:ffff:ffff:ffff:ffff:ffff,DE
+2001:db8:1::,2001:db8:1:ffff:ffff:ffff:ffff:ffff,JP
+not,a,line

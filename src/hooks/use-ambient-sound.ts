@@ -22,6 +22,8 @@ import {
 import { createAmbientAudioSession, type AmbientAudioSession } from "@/lib/audio/ambient-player";
 import type { AmbientSoundId } from "@/lib/audio/ambient-sounds";
 import { createPersistedJsonPreferenceStore } from "./persisted-json-preference-store";
+import { isAmbientPlaybackStart } from "@/lib/analytics/timer-start";
+import { sendAnalyticsEvent } from "@/lib/analytics/send-analytics-event";
 
 /**
  * Phase 8C — Ambient becomes a single, module-level, application-wide
@@ -155,6 +157,9 @@ export function selectSound(soundId: AmbientSoundId): void {
 export function play(): void {
   const current = currentCombinedState();
   const next = playAmbientSound(current);
+  // Owner analytics: starting playback from stopped (idle) counts. Resuming
+  // after a pause, switching sounds, volume and alarm-interruption resumes don't.
+  if (isAmbientPlaybackStart(current.status, next.status)) sendAnalyticsEvent({ tool: "ambient-sounds", kind: "action" });
   commitLiveStatus(next.status);
 
   if (next.status === "playing" && next.selectedSoundId !== null) {
