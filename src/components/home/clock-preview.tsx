@@ -21,14 +21,14 @@ const HOUR_TICK_ANGLES = Array.from({ length: 12 }, (_, i) => i * 30);
  * again, so the hands are never stale or catching up.
  *
  * Hydration: the server snapshot is 0, so the server render and the
- * first client render both show the face with no hands and a "--:--:--"
- * placeholder; the real time appears right after hydration. The face has
- * a fixed size and the digital reading uses tabular digits with a
- * reserved minimum width, so nothing shifts when the time arrives.
+ * first client render both show the face with no hands; the real time
+ * appears right after hydration. The face has a fixed size, so nothing
+ * shifts when the hands arrive.
  *
- * Accessibility: the dial stays aria-hidden; the digital reading below is
- * the readable source. It is plain text with `aria-live="off"`, so screen
- * readers read it on demand but never announce each tick.
+ * Accessibility: the dial stays aria-hidden; a visually hidden sentence
+ * ("Your local time: 11:04:58") is the readable source. It has
+ * `aria-live="off"`, so screen readers read it on demand but never
+ * announce each tick.
  */
 export function ClockPreview() {
   const now = useSyncExternalStore(wallClockStore.subscribe, wallClockStore.getSnapshot, serverClockSnapshot);
@@ -42,7 +42,9 @@ export function ClockPreview() {
     <div>
       <div
         aria-hidden="true"
-        className="relative mx-auto h-64 w-64 rounded-full border border-border bg-surface shadow-lg sm:h-80 sm:w-80"
+        // 256px on phones (shrinking to the column if narrower), 352px
+        // from sm up: 10% larger than the earlier 320px desktop dial.
+        className="relative mx-auto aspect-square w-64 max-w-full rounded-full border border-border bg-surface shadow-lg sm:w-88"
       >
         <svg viewBox="0 0 200 200" className="h-full w-full">
           {HOUR_TICK_ANGLES.map((angle) => (
@@ -101,16 +103,13 @@ export function ClockPreview() {
         </svg>
       </div>
 
-      <div className="mt-4 text-center">
-        <p className="text-sm text-foreground-muted">Your local time</p>
-        <p
-          data-local-time=""
-          aria-live="off"
-          className="mt-1 inline-block min-w-[11ch] font-display text-2xl tabular-nums tracking-tight text-foreground"
-        >
-          {isReady ? formatZoneTime(now, timeZone, resolveDefaultHourFormat(), true) : "--:--:--"}
-        </p>
-      </div>
+      <p className="sr-only" aria-live="off">
+        {isReady && (
+          <>
+            Your local time: <span data-local-time="">{formatZoneTime(now, timeZone, resolveDefaultHourFormat(), true)}</span>
+          </>
+        )}
+      </p>
     </div>
   );
 }
