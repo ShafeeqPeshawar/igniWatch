@@ -116,7 +116,7 @@ export function LocationRow({
             onKeyDown={onGripKeyDown}
             // touch-none on the grip only: dragging here moves the row,
             // swiping anywhere else still scrolls the page.
-            className={`-ml-2 inline-flex h-11 w-8 shrink-0 touch-none items-center justify-center rounded-md text-foreground-muted transition-colors duration-150 hover:bg-background hover:text-foreground ${
+            className={`inline-flex h-11 w-8 shrink-0 touch-none items-center justify-center rounded-md text-foreground-muted transition-colors duration-150 hover:bg-background hover:text-foreground ${
               isDragging ? "cursor-grabbing text-foreground" : "cursor-grab"
             }`}
           >
@@ -129,15 +129,22 @@ export function LocationRow({
         </div>
       </div>
 
-      <div className="flex items-center gap-4 sm:gap-6">
-        <div className="sm:text-right">
+      {/* Phones (below sm): the edit controls get their own row under the
+          time (flex-wrap + a full-width controls group), right-aligned
+          with the list, so they never push past its edge; the date may
+          wrap before its Yesterday/Tomorrow badge for the same reason.
+          DOM order already matches this visual order (time, then
+          controls), so keyboard focus follows it. From sm up: one row,
+          time then controls, as before. */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:flex-nowrap sm:gap-6">
+        <div className="min-w-0 sm:text-right">
           <p className="whitespace-nowrap font-display text-2xl tabular-nums tracking-tight text-foreground sm:text-3xl">
             {isReady ? formatZoneTime(now, location.timeZone, hourFormat) : "--:--"}
           </p>
-          <p className="mt-1 whitespace-nowrap text-sm text-foreground-muted">
+          <p className="mt-1 text-sm text-foreground-muted sm:whitespace-nowrap">
             {isReady ? formatZoneDate(now, location.timeZone) : ""}
             {dayBadge && (
-              <span className="ml-1.5 rounded-full border border-border px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-foreground-muted">
+              <span className="ml-1.5 inline-block whitespace-nowrap rounded-full border border-border px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-foreground-muted">
                 {dayBadge}
               </span>
             )}
@@ -150,13 +157,13 @@ export function LocationRow({
         </div>
 
         {editMode && (
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex w-full shrink-0 items-center justify-end gap-1 sm:w-auto">
             <button
               type="button"
               onClick={() => onMoveUp(location.id)}
               disabled={isFirst}
               aria-label={`Move ${location.city} up`}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-foreground-muted transition-colors duration-150 hover:bg-background hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
+              className="inline-flex h-10 w-10 items-center sm:h-8 sm:w-8 justify-center rounded-md text-foreground-muted transition-colors duration-150 hover:bg-background hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
             >
               <ChevronUp className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -165,7 +172,7 @@ export function LocationRow({
               onClick={() => onMoveDown(location.id)}
               disabled={isLast}
               aria-label={`Move ${location.city} down`}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-foreground-muted transition-colors duration-150 hover:bg-background hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
+              className="inline-flex h-10 w-10 items-center sm:h-8 sm:w-8 justify-center rounded-md text-foreground-muted transition-colors duration-150 hover:bg-background hover:text-foreground disabled:pointer-events-none disabled:opacity-30"
             >
               <ChevronDown className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -173,7 +180,7 @@ export function LocationRow({
               type="button"
               onClick={() => onRemove(location.id)}
               aria-label={`Remove ${location.city}`}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-foreground-muted transition-colors duration-150 hover:bg-background hover:text-foreground"
+              className="inline-flex h-10 w-10 items-center sm:h-8 sm:w-8 justify-center rounded-md text-foreground-muted transition-colors duration-150 hover:bg-background hover:text-foreground"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
