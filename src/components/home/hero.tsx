@@ -25,13 +25,7 @@ export function Hero() {
             </div>
           </div>
 
-          <div>
-            <ClockPreview />
-            <p className="mt-4 text-center text-sm text-foreground-muted">
-              A preview of igniWatch&apos;s visual direction — not a working
-              clock yet.
-            </p>
-          </div>
+          <ClockPreview />
         </div>
       </Container>
     </section>

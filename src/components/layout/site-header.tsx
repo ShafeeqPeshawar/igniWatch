@@ -25,7 +25,9 @@ export function SiteHeader() {
         <div className="relative flex h-16 items-center justify-between">
           <Link
             href="/"
-            className="rounded-sm text-lg font-semibold tracking-tight text-foreground"
+            // 22px on phones, 24px from the desktop-nav breakpoint (md).
+            // The h-16 bar keeps the header height unchanged.
+            className="rounded-sm text-[22px] leading-7 font-semibold tracking-tight text-foreground md:text-2xl md:leading-8"
           >
             {siteConfig.name}
           </Link>

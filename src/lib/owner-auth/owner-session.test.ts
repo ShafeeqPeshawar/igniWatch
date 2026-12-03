@@ -66,7 +66,9 @@ describe("owner session tokens", () => {
     const [v, expiresAt, nonce, signature] = token.split(".");
     // Extending the expiry invalidates the signature.
     expect(verifyOwnerSessionToken(`${v}.${Number(expiresAt) + 1}.${nonce}.${signature}`, config, now)).toBe(false);
-    expect(verifyOwnerSessionToken(`${v}.${expiresAt}.${nonce}.${signature.slice(0, -1)}A`, config, now)).toBe(false);
+    // Always a different last character (a fixed "A" left the token unchanged whenever the signature ended in "A").
+    const tamperedLast = signature.endsWith("A") ? "B" : "A";
+    expect(verifyOwnerSessionToken(`${v}.${expiresAt}.${nonce}.${signature.slice(0, -1)}${tamperedLast}`, config, now)).toBe(false);
     expect(verifyOwnerSessionToken(token, { ...config, sessionSecret: "t".repeat(40) }, now)).toBe(false);
     expect(verifyOwnerSessionToken(token, { ...config, passwordHash: await hashOwnerPassword("new password") }, now)).toBe(false);
     expect(verifyOwnerSessionToken(token, null, now)).toBe(false);
